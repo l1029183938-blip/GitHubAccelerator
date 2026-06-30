@@ -18,3 +18,7 @@ _check.ps1
 # IDE
 .vscode/
 .idea/
+clash/config.yaml
+clash/config_tmp.yaml
+clash/node_info.json
+clash/configs/*.yaml

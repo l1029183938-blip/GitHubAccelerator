@@ -1,4 +1,4 @@
-# Clash助手 v3 - 动态IP地区检测
+﻿# Clash助手 v3 - 动态IP地区检测
 $ErrorActionPreference = "SilentlyContinue"
 $clashDir = Join-Path $PSScriptRoot "clash"
 $configsDir = Join-Path $clashDir "configs"
@@ -12,17 +12,13 @@ $DL_BASE = @(
     "https://gitlab.com/free9999/ipupdate/-/raw/master/backup/img/1/2/ipp/clash.meta2"
 )
 
-# 防多实例：如果 API 已在运行且 clash 也活着，才退出
-try {
-    $check = (New-Object System.Net.Sockets.TcpClient).ConnectAsync("127.0.0.1", 9877)
-    if ($check.Wait(200)) {
-        $clashRunning = Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue
-        if ($clashRunning) { exit 0 }
-    }
-} catch { }
-# 杀掉旧进程，准备全新启动
+# 防多实例
 Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 0.5
+try {
+    $check = (New-Object System.Net.Sockets.TcpClient).ConnectAsync("127.0.0.1", 9878)
+    if ($check.Wait(200)) { exit 0 }
+} catch { }
 
 function Start-Clash {
     Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -109,40 +105,23 @@ function Switch-Node($id) {
     }
 }
 
-# 初始启动：逐个尝试下载线路 1-6，下载失败则用缓存
-$started = $false
-for ($i = 1; $i -le 6; $i++) {
-    $tmpFile = Join-Path $configsDir "config_tmp.yaml"
-    $cacheFile = Join-Path $configsDir "config_${i}.yaml"
-    $downloaded = Download-Config $i $tmpFile
-    if ($downloaded) {
-        Copy-Item $tmpFile $configPath -Force
-        Copy-Item $tmpFile $cacheFile -Force
-        Remove-Item $tmpFile -Force -ErrorAction SilentlyContinue
-        $script:currentNode = $i
-        Write-Output "Downloaded config_$i from GitLab"
-        $started = $true
-        break
-    } elseif (Test-Path $cacheFile) {
-        Copy-Item $cacheFile $configPath -Force
-        $script:currentNode = $i
-        Write-Output "Using cached config_$i"
-        $started = $true
-        break
-    }
-}
-if (-not $started) {
-    Write-Output "ERROR: No config available, clash cannot start"
-    exit 1
+# 初始启动
+$initOk = Download-Config 1 (Join-Path $configsDir "config_tmp.yaml")
+if ($initOk) {
+    Copy-Item (Join-Path $configsDir "config_tmp.yaml") $configPath -Force
+    Copy-Item (Join-Path $configsDir "config_tmp.yaml") (Join-Path $configsDir "config_1.yaml") -Force
+    Remove-Item (Join-Path $configsDir "config_tmp.yaml") -Force
+} elseif (Test-Path (Join-Path $configsDir "config_1.yaml")) {
+    Copy-Item (Join-Path $configsDir "config_1.yaml") $configPath -Force
 }
 $info = Get-Location $configPath
-$script:nodeInfo["$($script:currentNode)"] = $info
+$script:nodeInfo["1"] = $info
 Start-Clash
 
 # HTTP API
 Add-Type -AssemblyName System.Web
 $listener = New-Object System.Net.HttpListener
-$listener.Prefixes.Add("http://127.0.0.1:9877/")
+$listener.Prefixes.Add("http://127.0.0.1:9878/")
 try { $listener.Start() } catch { exit 1 }
 
 while ($listener.IsListening) {
