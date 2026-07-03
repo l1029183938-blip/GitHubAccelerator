@@ -1,227 +1,122 @@
-// ==================== 线路 ====================
-var DEFAULT_NODES = [
-  { id: "1", name: "线路 1 - Hysteria2" },
-  { id: "2", name: "线路 2 - Hysteria" },
-];
-
-var DEFAULTS = {
-  enabled: false,
-  mode: "rule",
-  activeNode: "1",
-  nodes: DEFAULT_NODES,
-  nodeStatus: {},
-  autoSelect: false,
-  helperPort: 7890,
-};
-
+// ProxySwitch v2
+var H="http://127.0.0.1:9877";
+var _rf=false,_sw=false;
 importScripts("rules/gfw-domains.js");
 
-var pacCache = new Map();
-var _refreshing = false;
-var _switching = false;
-var HELPER = "http://127.0.0.1:9878";
-
-// ==================== 初始化 ====================
-async function init() {
-  var s = await chrome.storage.local.get(["enabled","mode","activeNode","nodes","nodeStatus","autoSelect","helperPort"]);
-  if (!s.nodes || s.nodes.length === 0) await chrome.storage.local.set(DEFAULTS);
-  await chrome.storage.local.set({ enabled: false });
-
-  // 从 helper 获取端口
-  try {
-    var resp = await fetch(HELPER + "/status", { mode: "cors" });
-    var d = await resp.json();
-    if (d.port && d.port > 0) {
-      await chrome.storage.local.set({ helperPort: d.port });
-    }
-  } catch (e) { }
-
-  await applySettings();
-  setTimeout(function () { pollLocation(); }, 4000);
-}
-
-// ==================== PAC 脚本 ====================
-function buildPacScript(port) {
-  var key = "pac_" + port;
-  if (pacCache.has(key)) return pacCache.get(key);
-
-  var entries = [];
-  for (var i = 0; i < GFW_DOMAINS.length; i++) {
-    entries.push('_d["' + GFW_DOMAINS[i] + '"]=1');
+async function init(){
+  var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","autoSelect","nodeInfo"]);
+  if(!s.enabled&&s.enabled!==false){
+    await chrome.storage.local.set({enabled:false,mode:"rule",activeNode:"1",nodeStatus:{},autoSelect:false,nodeInfo:{}});
   }
-
-  var pac = 'function FindProxyForURL(url,host){' +
-    'if(!host||isPlainHostName(host))return"DIRECT";' +
-    'if(/^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(host))return"DIRECT";' +
-    'host=host.toLowerCase();var d=host;' +
-    'while(1){if(_d[d])return"PROXY 127.0.0.1:' + port + '";' +
-    'var i=d.indexOf(".");if(i<0)return"DIRECT";d=d.substring(i+1);}' +
-    '}' +
-    'var _d={};' + entries.join(";") + ';';
-
-  pacCache.set(key, pac);
-  return pac;
+  await apply();
+  fetchInfo();
 }
 
-// ==================== 代理设置 ====================
-async function applySettings() {
-  if (_refreshing || _switching) return;
+var _pac=null;
+function buildPac(){
+  if(_pac) return _pac;
+  var e=[];
+  for(var i=0;i<GFW_DOMAINS.length;i++) e.push('_d["'+GFW_DOMAINS[i]+'"]=1');
+  _pac='function FindProxyForURL(u,h){if(!h||isPlainHostName(h))return"DIRECT";if(/^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(h))return"DIRECT";h=h.toLowerCase();var d=h;while(1){if(_d[d])return"PROXY 127.0.0.1:7890";var i=d.indexOf(".");if(i<0)return"DIRECT";d=d.substring(i+1);}}var _d={};'+e.join(";")+';';
+  return _pac;
+}
 
-  var s = await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","helperPort"]);
-  var enabled = s.enabled === true;
-  var mode = s.mode || "rule";
-  var nodeStatus = s.nodeStatus || {};
-  var port = s.helperPort || 7890;
-
-  if (!enabled) {
-    await chrome.proxy.settings.set({ value: { mode: "direct" }, scope: "regular" });
-    await chrome.action.setBadgeText({ text: "" });
-    await chrome.action.setIcon({ path: { "16": "icon16_off.png", "48": "icon48_off.png", "128": "icon128_off.png" } });
+async function apply(){
+  if(_rf||_sw) return;
+  var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus"]);
+  var on=s.enabled===true;
+  if(!on){
+    await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
+    await chrome.action.setBadgeText({text:""});
+    await chrome.action.setIcon({path:{"16":"icon16_off.png","48":"icon48_off.png","128":"icon128_off.png"}});
     return;
   }
-
-  try {
-    if (mode === "direct") {
-      await chrome.proxy.settings.set({ value: { mode: "direct" }, scope: "regular" });
-    } else if (mode === "global") {
-      await chrome.proxy.settings.set({
-        value: { mode: "fixed_servers", rules: { singleProxy: { scheme: "http", host: "127.0.0.1", port: port } } },
-        scope: "regular",
-      });
-    } else {
-      await chrome.proxy.settings.set({
-        value: { mode: "pac_script", pacScript: { data: buildPacScript(port) } },
-        scope: "regular",
-      });
-    }
-
-    var status = nodeStatus[s.activeNode || "1"];
-    if (status === "ok") {
-      await chrome.action.setBadgeText({ text: "ON" });
-      await chrome.action.setBadgeBackgroundColor({ color: "#34c759" });
-    } else if (status === "down") {
-      await chrome.action.setBadgeText({ text: "!" });
-      await chrome.action.setBadgeBackgroundColor({ color: "#ff3b30" });
-    } else {
-      await chrome.action.setBadgeText({ text: "ON" });
-      await chrome.action.setBadgeBackgroundColor({ color: "#007aff" });
-    }
-    await chrome.action.setIcon({ path: { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" } });
-  } catch (e) {
-    console.error("[代理开关] 设置失败:", e.message);
-  }
+  try{
+    if(s.mode==="direct") await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
+    else if(s.mode==="global") await chrome.proxy.settings.set({value:{mode:"fixed_servers",rules:{singleProxy:{scheme:"http",host:"127.0.0.1",port:7890}}},scope:"regular"});
+    else await chrome.proxy.settings.set({value:{mode:"pac_script",pacScript:{data:buildPac()}},scope:"regular"});
+    var st=(s.nodeStatus||{})[s.activeNode||"1"];
+    await chrome.action.setBadgeText({text:st==="down"?"!":"ON"});
+    await chrome.action.setBadgeBackgroundColor({color:st==="down"?"#ff3b30":st==="ok"?"#34c759":"#007aff"});
+    await chrome.action.setIcon({path:{"16":"icon16.png","48":"icon48.png","128":"icon128.png"}});
+  }catch(e){}
 }
 
-// ==================== 切换线路 ====================
-async function switchLine(id) {
-  _switching = true;
-  try {
-    var resp = await fetch(HELPER + "/switch?id=" + id, { mode: "cors" });
-    var d = await resp.json();
-    if (d.ok) {
-      // 更新端口
-      if (d.port) await chrome.storage.local.set({ helperPort: d.port });
-      // 标记 switching
-      var ns = {}; ns[id] = "switching";
-      await chrome.storage.local.set({ nodeStatus: ns });
-    }
-    return d.ok === true;
-  } catch (e) {
-    return false;
-  } finally {
-    _switching = false;
-  }
+async function switchLine(id){
+  _sw=true;
+  try{
+    var r=await fetch(H+"/switch?id="+id,{mode:"cors"});
+    var d=await r.json();
+    return d.ok===true;
+  }catch(e){return false;}
+  finally{_sw=false;}
 }
 
-// ==================== 异步拉归属地 ====================
-async function pollLocation() {
-  try {
-    var resp = await fetch(HELPER + "/location", { mode: "cors" });
-    var d = await resp.json();
-    if (d.location) {
-      var s = await chrome.storage.local.get(["activeNode"]);
-      var nid = s.activeNode || "1";
-      var ni = {};
-      ni[nid] = { location: d.location, server: d.server || "?" };
-      await chrome.storage.local.set({ nodeInfo: ni });
-    }
-  } catch (e) { }
-  // 继续轮询（查到后停止）
-  if (!d || !d.location) {
-    setTimeout(function () { pollLocation(); }, 2000);
-  }
+async function fetchInfo(){
+  try{
+    var r=await fetch(H+"/status",{mode:"cors"});
+    var d=await r.json();
+    var s=await chrome.storage.local.get(["nodeInfo","nodeStatus"]);
+    var ni=s.nodeInfo||{},ns2=s.nodeStatus||{};
+    var aid=String(d.node||"1");
+    ns2[aid]=d.running?"ok":"down";
+    if(d.server) ni[aid]={location:d.location||"",server:d.server,latency:d.latency||0};
+    await chrome.storage.local.set({nodeInfo:ni,nodeStatus:ns2});
+  }catch(e){}
+  setTimeout(function(){fetchInfo();},8000);
 }
 
-// ==================== 连通检查 ====================
-async function checkCurrentNode() {
-  try {
-    var c = new AbortController();
-    setTimeout(function () { c.abort(); }, 3000);
-    await fetch("https://www.google.com", { mode: "no-cors", signal: c.signal });
-    return "ok";
-  } catch (e) { return "down"; }
+async function refreshAll(){
+  _rf=true;
+  try{
+    var s=await chrome.storage.local.get(["activeNode","nodeStatus"]);
+    var st=s.nodeStatus||{},aid=s.activeNode||"1";
+    try{
+      var r=await fetch(H+"/status",{mode:"cors"});
+      var d=await r.json();
+      st[aid]=d.running?"ok":"down";
+    }catch(e){st[aid]="down";}
+    await chrome.storage.local.set({nodeStatus:st});
+  }finally{_rf=false;}
+  await apply();
 }
 
-async function refreshAllNodes() {
-  _refreshing = true;
-  var s = await chrome.storage.local.get(["activeNode","nodeStatus","autoSelect"]);
-  var status = s.nodeStatus || {};
-  var activeId = s.activeNode || "1";
-
-  status[activeId] = await checkCurrentNode();
-  await chrome.storage.local.set({ nodeStatus: status });
-
-  // 挂了且允许自动选择 → 切另一条
-  if (status[activeId] === "down" && s.autoSelect) {
-    var other = activeId === "1" ? "2" : "1";
-    var ok = await switchLine(other);
-    if (ok) {
-      status[other] = await checkCurrentNode();
-      if (status[other] === "ok") {
-        await chrome.storage.local.set({ activeNode: other, nodeStatus: status });
-      }
-    }
-  }
-
-  _refreshing = false;
-  await applySettings();
-  return status;
-}
-
-// ==================== 事件 ====================
 chrome.runtime.onInstalled.addListener(init);
 chrome.runtime.onStartup.addListener(init);
 
-chrome.storage.onChanged.addListener(function (changes) {
-  if (!_refreshing && !_switching) {
-    if (changes.activeNode && changes.activeNode.newValue) {
-      var id = changes.activeNode.newValue;
-      switchLine(id).then(function (ok) {
-        if (ok) {
-          checkCurrentNode().then(function (r) {
-            var u = {}; u[id] = r;
-            chrome.storage.local.set({ nodeStatus: u });
-          });
-          // 触发异步归属地查询
-          pollLocation();
-        }
-      });
+// 防抖 + 对比上次状态避免漏处理
+var _debounce=null,_lastAid=null,_lastOn=null;
+chrome.storage.onChanged.addListener(function(){
+  if(_debounce) clearTimeout(_debounce);
+  _debounce=setTimeout(async function(){
+    _debounce=null;
+    if(_rf||_sw) return;
+    var cur=await chrome.storage.local.get(["enabled","activeNode","nodeInfo"]);
+    var on=cur.enabled===true,aid=cur.activeNode||"1";
+    var ni=cur.nodeInfo||{};
+
+    // 节点切换了 → 切线路
+    if(aid!==_lastAid){
+      var ok=await switchLine(aid);
+      if(!ok){
+        var ns2={};ns2[aid]="down";await chrome.storage.local.set({nodeStatus:ns2});
+      }
+      await fetchInfo();
     }
-    applySettings();
-  }
+    _lastAid=aid;
+
+    // 刚启用且无当前节点数据 → 首次自动切换
+    if(on&&!_lastOn&&!ni[aid]){
+      _sw=true;await switchLine(aid);_sw=false;
+      await fetchInfo();
+    }
+    _lastOn=on;
+
+    await apply();
+  },150);
 });
 
-chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
-  if (msg.action === "refreshNodes") {
-    refreshAllNodes().then(function (s) { sendResponse({ nodeStatus: s }); });
-    return true;
-  }
-  if (msg.action === "pollLocation") {
-    pollLocation().then(function () {
-      chrome.storage.local.get(["nodeInfo"]).then(function (s) {
-        sendResponse(s.nodeInfo || {});
-      });
-    });
-    return true;
-  }
+chrome.runtime.onMessage.addListener(function(m,s,rp){
+  if(m.action==="refreshNodes"){refreshAll().then(function(st){rp({nodeStatus:st});});return true;}
+  if(m.action==="fetchInfo"){fetchInfo().then(function(){rp({ok:true});});return true;}
 });

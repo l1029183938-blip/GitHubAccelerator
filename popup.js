@@ -1,130 +1,87 @@
-var DEFAULT_NODES = [
-  { id: "1", name: "线路 1" },
-  { id: "2", name: "线路 2" },
-];
+// ProxySwitch v2 popup
+var NODES=[{id:"1",name:"线路1"},{id:"2",name:"线路2"}];
+var $=function(s){return document.querySelector(s);};
+var mt=$("#mt"),sg=$("#sg"),sd=$("#sd"),st=$("#st"),nl=$("#nl"),br=$("#br");
+var _locked=false,_loading=false,_dirty=false,_aid="1";
 
-var $ = function (s) { return document.querySelector(s); };
-var masterToggle = $("#masterToggle");
-var segmented = $("#segmented");
-var statusDot = $("#statusDot");
-var statusText = $("#statusText");
-var nodeList = $("#nodeList");
-var btnRefresh = $("#btnRefresh");
-var autoSelect = $("#autoSelect");
-
-var _switchingPopup = false;
-
-async function load() {
-  var s = await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","autoSelect","nodeInfo","helperPort"]);
-  var enabled = s.enabled === true;
-  var mode = s.mode || "rule";
-  var activeId = s.activeNode || "1";
-  var nodeStatus = s.nodeStatus || {};
-  var nodeInfo = s.nodeInfo || {};
-  var port = s.helperPort || "?";
-
-  masterToggle.checked = enabled;
-  autoSelect.checked = s.autoSelect === true;
-
-  var btns = segmented.querySelectorAll("button");
-  btns.forEach(function (b) { b.classList.toggle("active", b.dataset.mode === mode); });
-
-  updateStatusBar(enabled, mode, activeId, nodeStatus, nodeInfo, port);
-  renderNodeList(enabled, mode, activeId, nodeStatus, nodeInfo);
-}
-
-function updateStatusBar(enabled, mode, activeId, nodeStatus, nodeInfo, port) {
-  statusDot.className = "status-dot";
-  if (!enabled) { statusText.textContent = "代理已关闭"; return; }
-  if (mode === "direct") { statusText.textContent = "直连模式"; return; }
-
-  var info = (nodeInfo && nodeInfo[activeId]) || {};
-  var loc = info.location || "";
-  var s = nodeStatus[activeId];
-
-  if (s === "switching") {
-    statusDot.classList.add("checking");
-    statusText.textContent = "切换中...";
-  } else if (s === "ok") {
-    statusDot.classList.add("ok");
-    statusText.textContent = loc ? "连接正常 - " + loc : "连接正常";
-  } else if (s === "down") {
-    statusDot.classList.add("down");
-    statusText.textContent = "无响应";
-  } else {
-    statusText.textContent = "";
+async function load(){
+  if(_loading){_dirty=true;return;}
+  _loading=true;
+  try{
+    var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","nodeInfo"]);
+    var on=s.enabled===true,mode=s.mode||"rule";
+    _aid=s.activeNode||"1";
+    var ns=s.nodeStatus||{},ni=s.nodeInfo||{};
+    // 从helper拿最新数据
+    try{
+      var r=await fetch("http://127.0.0.1:9877/status");
+      var d=await r.json();
+      var nid=d.node!=null?String(d.node):_aid;
+      if(d.server) ni[nid]={location:d.location||"",server:d.server,latency:d.latency||0};
+      if(!ns[nid]||ns[nid]==="switching") ns[nid]=d.running?"ok":"down";
+    }catch(e){}
+    mt.checked=on;
+    sg.querySelectorAll("button").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode);});
+    updateBar(on,mode,ns,ni);
+    renderList(on,mode,ns,ni);
+  }finally{
+    _loading=false;
+    if(_dirty){_dirty=false;load();}
   }
 }
 
-function renderNodeList(enabled, mode, activeId, nodeStatus, nodeInfo) {
-  if (!enabled || mode === "direct") { nodeList.style.display = "none"; return; }
-  nodeList.style.display = "";
-
-  var html = "";
-  for (var i = 0; i < DEFAULT_NODES.length; i++) {
-    var n = DEFAULT_NODES[i];
-    var isActive = n.id === activeId;
-    var s = nodeStatus[n.id] || "";
-    var info = (nodeInfo && nodeInfo[n.id]) || {};
-    var detail = info.location || (s === "switching" ? "切换中..." : "");
-
-    html += '<div class="node-item' + (isActive ? " active" : "") + '" data-id="' + n.id + '">' +
-      '<span class="radio"></span>' +
-      '<div class="node-info">' +
-        '<div class="node-name">' + esc(n.name) + '</div>' +
-        '<div class="node-detail">' + esc(detail) + '</div>' +
-      '</div>' +
-      '<span class="node-status ' + s + '"></span>' +
-    '</div>';
-  }
-
-  nodeList.innerHTML = html;
-
-  nodeList.querySelectorAll(".node-item").forEach(function (item) {
-    item.addEventListener("click", async function () {
-      if (_switchingPopup || item.dataset.id === activeId) return;
-      _switchingPopup = true;
-      await chrome.storage.local.set({ activeNode: item.dataset.id });
-      setTimeout(function () { _switchingPopup = false; }, 3000);
-    });
-  });
+function updateBar(on,mode,ns,ni){
+  sd.className="dot";
+  if(!on){st.textContent="代理已关闭";return;}
+  if(mode==="direct"){st.textContent="直连模式";return;}
+  var info=(ni&&ni[_aid])||{},loc=info.location||"",srv=info.server||"",s=ns[_aid];
+  if(s==="switching"){sd.classList.add("chk");st.textContent="切换中...";}
+  else if(s==="ok"){sd.classList.add("ok");st.textContent=loc||srv||"连接正常";}
+  else if(s==="down"){sd.classList.add("down");st.textContent="Clash未运行";}
+  else{sd.classList.add("ok");st.textContent=loc||srv||"连接正常";}
 }
 
-masterToggle.addEventListener("change", async function () {
-  await chrome.storage.local.set({ enabled: masterToggle.checked });
-});
-
-segmented.addEventListener("click", function (e) {
-  if (e.target.tagName === "BUTTON" && e.target.dataset.mode) {
-    chrome.storage.local.set({ mode: e.target.dataset.mode });
+function renderList(on,mode,ns,ni){
+  if(!on||mode==="direct"){nl.style.display="none";return;}
+  nl.style.display="";
+  var h="";
+  for(var i=0;i<NODES.length;i++){
+    var n=NODES[i],isA=n.id===_aid,s=ns[n.id]||"",info=(ni&&ni[n.id])||{};
+    var detail=info.server||"";
+    if(info.server&&info.location) detail=info.server+"  "+info.location;
+    if(info.latency) detail=detail+"  "+info.latency+"ms";
+    if(s==="switching"&&!detail) detail="切换中...";
+    h+='<div class="nitem'+(isA?" on":"")+'" data-id="'+n.id+'"><span class="radio"></span><div class="ninfo"><div class="nname">'+esc(n.name)+'</div><div class="ndetail">'+esc(detail)+'</div></div><span class="nst '+s+'"></span></div>';
   }
-});
-
-btnRefresh.addEventListener("click", async function () {
-  if (btnRefresh.disabled) return;
-  btnRefresh.disabled = true;
-  btnRefresh.textContent = "检测中...";
-  try {
-    await chrome.runtime.sendMessage({ action: "refreshNodes" });
-    await load();
-    // 也拉一下归属地
-    chrome.runtime.sendMessage({ action: "pollLocation" });
-  } catch (e) { } finally {
-    btnRefresh.disabled = false;
-    btnRefresh.textContent = "刷新检测";
-  }
-});
-
-autoSelect.addEventListener("change", async function () {
-  await chrome.storage.local.set({ autoSelect: autoSelect.checked });
-});
-
-chrome.storage.onChanged.addListener(function () { load(); });
-
-function esc(s) {
-  var d = document.createElement("div");
-  d.textContent = s;
-  return d.innerHTML;
+  nl.innerHTML=h;
+  nl.onclick=async function(e){
+    var item=e.target.closest(".nitem");
+    if(!item||_locked||item.dataset.id===_aid) return;
+    _locked=true;
+    var id=item.dataset.id;
+    var ns2={};ns2[id]="switching";
+    await chrome.storage.local.set({nodeStatus:ns2});
+    await chrome.storage.local.set({activeNode:id});
+    setTimeout(function(){_locked=false;},3000);
+  };
 }
 
+mt.onchange=async function(){await chrome.storage.local.set({enabled:mt.checked});};
+sg.onclick=function(e){if(e.target.tagName==="BUTTON"&&e.target.dataset.m) chrome.storage.local.set({mode:e.target.dataset.m});};
+br.onclick=async function(){
+  if(br.disabled) return;
+  br.disabled=true;br.textContent="检测中...";
+  // 3秒超时防止卡死
+  try{await Promise.race([chrome.runtime.sendMessage({action:"refreshNodes"}),new Promise(function(r){setTimeout(r,3000);})]);}catch(e){}
+  await load();
+  br.disabled=false;br.textContent="刷新检测";
+};
+
+var _debounce=null;
+chrome.storage.onChanged.addListener(function(){
+  if(_debounce) clearTimeout(_debounce);
+  _debounce=setTimeout(function(){_debounce=null;load();},200);
+});
+
+function esc(s){var d=document.createElement("div");d.textContent=s;return d.innerHTML;}
 load();

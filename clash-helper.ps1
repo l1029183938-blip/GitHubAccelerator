@@ -1,44 +1,35 @@
-﻿# Clash助手 v3 - 动态IP地区检测
+# ProxySwitch helper
 $ErrorActionPreference = "SilentlyContinue"
-$clashDir = Join-Path $PSScriptRoot "clash"
-$configsDir = Join-Path $clashDir "configs"
-$clashExe = Join-Path $clashDir "clash.meta-windows-386.exe"
-$configPath = Join-Path $clashDir "config.yaml"
-$script:currentNode = 1
-$script:nodeInfo = @{}
-
-$DL_BASE = @(
-    "https://www.gitlabip.xyz/Alvin9999/PAC/refs/heads/master/backup/img/1/2/ipp/clash.meta2",
-    "https://gitlab.com/free9999/ipupdate/-/raw/master/backup/img/1/2/ipp/clash.meta2"
-)
-
-# 防多实例
-Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep 0.5
-try {
-    $check = (New-Object System.Net.Sockets.TcpClient).ConnectAsync("127.0.0.1", 9878)
-    if ($check.Wait(200)) { exit 0 }
-} catch { }
-
-function Start-Clash {
-    Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep 0.5
-    Start-Process -FilePath $clashExe -ArgumentList "-d `"$clashDir`"" -WindowStyle Hidden
-}
+$cdir = Join-Path $PSScriptRoot "clash"
+$cexe = Join-Path $cdir "clash.meta-windows-386.exe"
+$cfg = Join-Path $cdir "config.yaml"
+$info = Join-Path $cdir "node_info.json"
+$script:n = 1
+$DL = "https://www.gitlabip.xyz/Alvin9999/PAC/refs/heads/master/backup/img/1/2/ipp/clash.meta2"
 
 function Stop-Clash {
     Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep 0.5
+    Start-Sleep 0.3
 }
 
-function Download-Config($id, $savePath) {
-    foreach ($base in $DL_BASE) {
+function Start-Clash {
+    Stop-Clash
+    Start-Process -FilePath $cexe -ArgumentList "-d `"$cdir`"" -WindowStyle Hidden
+}
+
+function Download-Config($id, $path) {
+    $urls = @("$DL/$id/config.yaml", "https://gitlab.com/free9999/ipupdate/-/raw/master/backup/img/1/2/ipp/clash.meta2/$id/config.yaml")
+    foreach ($u in $urls) {
         try {
-            $url = "$base/$id/config.yaml"
             $wc = New-Object System.Net.WebClient
             $wc.Headers.Add("User-Agent", "Mozilla/5.0")
-            $wc.DownloadFile($url, $savePath)
-            if ((Test-Path $savePath) -and (Get-Item $savePath).Length -gt 100) {
+            $wc.DownloadFile($u, $path)
+            if ((Test-Path $path) -and (Get-Item $path).Length -gt 200) {
+                $raw = Get-Content $path -Raw -Encoding UTF8
+                $lines = $raw -split "`n"
+                $starts = @()
+                for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].Trim().StartsWith("secret:")) { $starts += $i } }
+                if ($starts.Count -ge 2) { ($lines[$starts[1]..($lines.Count-1)] -join "`n") | Out-File $path -Encoding UTF8 -NoNewline }
                 return $true
             }
         } catch { }
@@ -46,127 +37,70 @@ function Download-Config($id, $savePath) {
     return $false
 }
 
-function Get-Location($configFile) {
-    try {
-        $content = Get-Content $configFile -Raw -Encoding UTF8
-        if ($content -match 'proxies:\s*\n\s*-.*?\n.*?server:\s*(\S+).*?\n.*?port:\s*(\d+)') {
-            $ip = $Matches[1]; $port = $Matches[2]
-        } elseif ($content -match 'server:\s*(\d+\.\d+\.\d+\.\d+)') {
-            $ip = $Matches[1]; $port = "?"
-        } else {
-            return @{ server = "?"; port = "?"; location = "?" }
-        }
-        # 通过 Clash 代理查询 IP 归属地
-        $loc = "?"
-        try {
-            $wc = New-Object System.Net.WebClient
-            $wc.Proxy = New-Object System.Net.WebProxy("http://127.0.0.1:7890")
-            $wc.Headers.Add("User-Agent", "Mozilla/5.0")
-            $json = $wc.DownloadString("http://ip-api.com/json/$($ip)?fields=country,city")
-            $data = $json | ConvertFrom-Json
-            $loc = "$($data.city), $($data.country)"
-        } catch { }
-        return @{ server = $ip; port = $port; location = $loc }
-    } catch {
-        return @{ server = "?"; port = "?"; location = "?" }
-    }
-}
-
 function Switch-Node($id) {
-    $tmp = Join-Path $configsDir "config_${id}_tmp.yaml"
-    $cache = Join-Path $configsDir "config_${id}.yaml"
-
-    $downloaded = Download-Config $id $tmp
-    $useFile = if ($downloaded) { $tmp } elseif (Test-Path $cache) { $cache } else { return @{ ok = $false; error = "no config" } }
-
-    Copy-Item $useFile $configPath -Force
-    if ($downloaded) {
-        Copy-Item $tmp $cache -Force
-        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    $tmp = Join-Path $cdir "cfg_tmp.yaml"
+    if (-not (Download-Config $id $tmp)) { return @{ok=$false;error="download failed"} }
+    Copy-Item $tmp $cfg -Force
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    $bytes = [System.IO.File]::ReadAllBytes($cfg)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF) { [System.IO.File]::WriteAllBytes($cfg, $bytes[3..($bytes.Length-1)]) }
+    $script:n = [int]$id
+    Stop-Clash; Start-Sleep 0.3; Start-Clash; Start-Sleep 2
+    # 提取服务器地址，后台查归属地
+    $srv = ""
+    try {
+        $raw = Get-Content $cfg -Raw -Encoding UTF8
+        if ($raw -match 'server: +(\S+)') { $srv = $Matches[1] }
+    } catch {}
+    @{server=$srv;location=""} | ConvertTo-Json | Out-File $info -Encoding UTF8
+    if ($srv) {
+        $geoScript = Join-Path $cdir "_geo.ps1"
+        $taskFile = Join-Path $cdir "_geo_task.json"
+        @{server=$srv; file=$info} | ConvertTo-Json | Out-File $taskFile -Encoding UTF8
+        Start-Process "powershell.exe" -ArgumentList "-NoProfile","-File",$geoScript,"-taskFile",$taskFile -WindowStyle Hidden
     }
-
-    $script:currentNode = [int]$id
-    Stop-Clash
-    Start-Sleep 0.6
-    Start-Clash
-    Start-Sleep 1.2
-
-    # Clash 启动后再查地区（走代理）
-    $info = Get-Location $configPath
-    $script:nodeInfo["$id"] = $info
-
-    return @{
-        ok = $true
-        node = [int]$id
-        source = if ($downloaded) { "downloaded" } else { "cached" }
-        server = $info.server
-        port = $info.port
-        location = $info.location
-    }
+    return @{ok=$true;node=[int]$id}
 }
-
-# 初始启动
-$initOk = Download-Config 1 (Join-Path $configsDir "config_tmp.yaml")
-if ($initOk) {
-    Copy-Item (Join-Path $configsDir "config_tmp.yaml") $configPath -Force
-    Copy-Item (Join-Path $configsDir "config_tmp.yaml") (Join-Path $configsDir "config_1.yaml") -Force
-    Remove-Item (Join-Path $configsDir "config_tmp.yaml") -Force
-} elseif (Test-Path (Join-Path $configsDir "config_1.yaml")) {
-    Copy-Item (Join-Path $configsDir "config_1.yaml") $configPath -Force
-}
-$info = Get-Location $configPath
-$script:nodeInfo["1"] = $info
-Start-Clash
 
 # HTTP API
 Add-Type -AssemblyName System.Web
-$listener = New-Object System.Net.HttpListener
-$listener.Prefixes.Add("http://127.0.0.1:9878/")
-try { $listener.Start() } catch { exit 1 }
+$l = New-Object System.Net.HttpListener
+$l.Prefixes.Add("http://127.0.0.1:9877/")
+try { $l.Start() } catch { exit 1 }
 
-while ($listener.IsListening) {
+while ($l.IsListening) {
     try {
-        $ctx = $listener.GetContext()
-        $req = $ctx.Request
-        $resp = $ctx.Response
-        $resp.Headers.Add("Access-Control-Allow-Origin", "*")
-        $resp.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS")
+        $ctx = $l.GetContext()
+        $req = $ctx.Request; $resp = $ctx.Response
+        $resp.Headers.Add("Access-Control-Allow-Origin","*")
         $resp.ContentType = "application/json; charset=utf-8"
-
-        $path = $req.Url.AbsolutePath
-        $json = "{}"
-
-        if ($req.HttpMethod -eq "OPTIONS") {
-            $resp.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
-        }
-        elseif ($path -eq "/status") {
-            $running = Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue
-            $nid = "$($script:currentNode)"
-            $inf = $script:nodeInfo[$nid]
-            if (-not $inf) { $inf = @{ server="?"; port="?"; location="?" } }
-            $json = "{""node"": $($script:currentNode), ""running"": $(($running -ne $null).ToString().ToLower()), ""server"": ""$($inf.server):$($inf.port)"", ""location"": ""$($inf.location)""}"
-        }
-        elseif ($path -eq "/switch") {
-            $id = $req.QueryString["id"]
-            if ($id -match '^\d+$' -and [int]$id -ge 1 -and [int]$id -le 2) {
-                $result = Switch-Node $id
-                $json = ConvertTo-Json -InputObject $result -Compress
-            } else {
-                $json = "{""ok"": false, ""error"": ""invalid node $id""}"
+        $p = $req.Url.AbsolutePath
+        if ($req.HttpMethod -eq "OPTIONS") { $json = "{}" }
+        elseif ($p -eq "/status") {
+            $run = Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue
+            if (-not $run) {
+                # Clash 挂了，自动重启
+                Start-Process -FilePath $cexe -ArgumentList "-d `"$cdir`"" -WindowStyle Hidden
+                Start-Sleep 2
+                $run = Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue
             }
+            $srv = ""; $loc = ""; $lat = 0
+            if (Test-Path $info) {
+                try { $d = Get-Content $info -Raw | ConvertFrom-Json; $srv = $d.server; $loc = $d.location; $lat = $d.latency } catch {}
+            }
+            if (-not $lat) { $lat = 0 }
+            $json = "{`"node`":$($script:n),`"running`":$(($run -ne $null).ToString().ToLower()),`"port`":7890,`"server`":`"$srv`",`"location`":`"$loc`",`"latency`":$lat}"
         }
-        elseif ($path -eq "/reload") {
-            Stop-Clash; Start-Sleep 0.3; Start-Clash
-            $json = "{""ok"": true, ""node"": $($script:currentNode)}"
+        elseif ($p -eq "/switch") {
+            $id = $req.QueryString["id"]
+            if ($id -match '^[12]$') { $r = Switch-Node $id; $json = ConvertTo-Json -InputObject $r -Compress }
+            else { $json = "{`"ok`":false}" }
         }
-        else {
-            $json = "{""error"": ""unknown""}"
-        }
-
+        else { $json = "{}" }
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
         $resp.ContentLength64 = $bytes.Length
-        $resp.OutputStream.Write($bytes, 0, $bytes.Length)
+        $resp.OutputStream.Write($bytes,0,$bytes.Length)
         $resp.Close()
     } catch { }
 }
-$listener.Stop()
+$l.Stop()
