@@ -84,36 +84,46 @@ async function refreshAll(){
 chrome.runtime.onInstalled.addListener(init);
 chrome.runtime.onStartup.addListener(init);
 
-// 防抖 + 对比上次状态避免漏处理
-var _debounce=null,_lastAid=null,_lastOn=null;
-chrome.storage.onChanged.addListener(function(){
-  if(_debounce) clearTimeout(_debounce);
-  _debounce=setTimeout(async function(){
-    _debounce=null;
-    if(_rf||_sw) return;
-    var cur=await chrome.storage.local.get(["enabled","activeNode","nodeInfo"]);
-    var on=cur.enabled===true,aid=cur.activeNode||"1";
-    var ni=cur.nodeInfo||{};
+// 开关即时响应，节点切换防抖异步
+var _debounce=null,_lastAid=null;
+chrome.storage.onChanged.addListener(function(c){
+  if(_rf||_sw) return;
 
-    // 节点切换了 → 切线路
-    if(aid!==_lastAid){
+  // 开关变化 → 立即响应
+  if(c.enabled){
+    apply();
+    // 刚启用且无节点数据 → 异步切换
+    if(c.enabled.newValue===true){
+      (async function(){
+        var s=await chrome.storage.local.get(["activeNode","nodeInfo"]);
+        var aid=s.activeNode||"1",ni=s.nodeInfo||{};
+        if(!ni[aid]){ _sw=true;await switchLine(aid);_sw=false;await fetchInfo();await apply(); }
+      })();
+    }
+    return;
+  }
+
+  // 模式变化 → 立即应用
+  if(c.mode){ apply(); return; }
+
+  // 节点切换 → 防抖
+  if(c.activeNode&&c.activeNode.newValue){
+    if(_debounce) clearTimeout(_debounce);
+    _debounce=setTimeout(async function(){
+      _debounce=null;
+      if(_rf||_sw) return;
+      var aid=c.activeNode.newValue;
+      if(aid===_lastAid) return;
+      _lastAid=aid;
       var ok=await switchLine(aid);
-      if(!ok){
-        var ns2={};ns2[aid]="down";await chrome.storage.local.set({nodeStatus:ns2});
-      }
+      if(!ok){ var ns={};ns[aid]="down";await chrome.storage.local.set({nodeStatus:ns}); }
       await fetchInfo();
-    }
-    _lastAid=aid;
+      await apply();
+    },150);
+    return;
+  }
 
-    // 刚启用且无当前节点数据 → 首次自动切换
-    if(on&&!_lastOn&&!ni[aid]){
-      _sw=true;await switchLine(aid);_sw=false;
-      await fetchInfo();
-    }
-    _lastOn=on;
-
-    await apply();
-  },150);
+  apply();
 });
 
 chrome.runtime.onMessage.addListener(function(m,s,rp){

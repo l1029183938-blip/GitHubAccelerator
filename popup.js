@@ -8,26 +8,33 @@ async function load(){
   if(_loading){_dirty=true;return;}
   _loading=true;
   try{
+    // 先快速渲染基本状态
     var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","nodeInfo"]);
     var on=s.enabled===true,mode=s.mode||"rule";
     _aid=s.activeNode||"1";
     var ns=s.nodeStatus||{},ni=s.nodeInfo||{};
-    // 从helper拿最新数据
-    try{
-      var r=await fetch("http://127.0.0.1:9877/status");
-      var d=await r.json();
-      var nid=d.node!=null?String(d.node):_aid;
-      if(d.server) ni[nid]={location:d.location||"",server:d.server,latency:d.latency||0};
-      if(!ns[nid]||ns[nid]==="switching") ns[nid]=d.running?"ok":"down";
-    }catch(e){}
     mt.checked=on;
     sg.querySelectorAll("button").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode);});
     updateBar(on,mode,ns,ni);
     renderList(on,mode,ns,ni);
+    // 然后异步拿helper数据更新详情
+    fetchHelper(on,mode,ns,ni);
   }finally{
     _loading=false;
     if(_dirty){_dirty=false;load();}
   }
+}
+
+async function fetchHelper(on,mode,ns,ni){
+  try{
+    var r=await fetch("http://127.0.0.1:9877/status");
+    var d=await r.json();
+    var nid=d.node!=null?String(d.node):_aid;
+    if(d.server) ni[nid]={location:d.location||"",server:d.server,latency:d.latency||0};
+    if(!ns[nid]||ns[nid]==="switching") ns[nid]=d.running?"ok":"down";
+  }catch(e){}
+  updateBar(on,mode,ns,ni);
+  renderList(on,mode,ns,ni);
 }
 
 function updateBar(on,mode,ns,ni){
