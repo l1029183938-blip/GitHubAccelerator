@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "代理开关",
-  "version": "1.0",
+  "version": "2.2",
   "description": "一个简单的浏览器代理切换插件",
   "permissions": ["proxy", "storage"],
   "action": {
