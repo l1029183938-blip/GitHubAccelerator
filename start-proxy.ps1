@@ -1,4 +1,8 @@
-﻿$d = Split-Path -Parent $MyInvocation.MyCommand.Path
+﻿# Skip if Clash already listening on port 7890
+$check = netstat -ano 2>$null | Select-String ":7890.*LISTENING"
+if ($check) { exit 0 }
+
+$d = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cfg = Join-Path $d "clash\config.yaml"
 $def = Join-Path $d "config.default.yaml"
 if (-not (Test-Path $cfg) -and (Test-Path $def)) { Copy-Item $def $cfg -Force }

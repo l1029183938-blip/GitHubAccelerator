@@ -19,7 +19,7 @@ if not exist "%~dp0clash\config.yaml" (
 )
 REM Start Clash
 REM Start Clash hidden
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0start-proxy.ps1"
+start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0start-proxy.ps1"
 echo Waiting for Clash...
 set /a n=0
 :wait
@@ -37,10 +37,10 @@ echo Clash running on port 7890
 echo.
 echo [2/3] Auto-start...
 echo ----------------------------------------
-REM Create startup shortcut using powershell
+REM Create startup shortcut (powershell -> start-proxy.ps1 directly)
 set "sp=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ProxySwitch.lnk"
 if exist "%sp%" del /f /q "%sp%" >nul 2>&1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1" -d "%~dp0" -p "%sp%" >nul 2>&1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1" -d "%~dp0"
 if exist "%sp%" (echo Startup shortcut created) else (echo [WARN] Failed - right click setup.bat, Run as Admin)
 
 echo.
