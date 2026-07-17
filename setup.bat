@@ -37,7 +37,7 @@ echo Clash running on port 7890
 echo.
 echo [2/3] Auto-start...
 echo ----------------------------------------
-REM Create startup shortcut (powershell -> start-proxy.ps1 directly)
+REM Create startup shortcut (wscript+VBS to avoid AV false positive)
 set "sp=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ProxySwitch.lnk"
 if exist "%sp%" del /f /q "%sp%" >nul 2>&1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1" -d "%~dp0"

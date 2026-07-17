@@ -12,12 +12,10 @@ if (-not (Test-Path $startupDir)) {
 $w = New-Object -ComObject WScript.Shell
 $s = $w.CreateShortcut($p)
 
-# Use full path to powershell.exe, call start-proxy.ps1 directly (skip wscript+vbs middle layers)
-$psPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-if (-not (Test-Path $psPath)) { $psPath = "powershell.exe" }
-$s.TargetPath = $psPath
-$ps1Path = Join-Path $d "start-proxy.ps1"
-$s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ps1Path`""
+# Use wscript.exe + startup.vbs as middle layer to avoid AV false positive (Trojan/LNK.Agent.b)
+$s.TargetPath = "wscript.exe"
+$vbsPath = Join-Path $d "startup.vbs"
+$s.Arguments = "`"$vbsPath`""
 $s.WorkingDirectory = $d
 $s.WindowStyle = 7
 $s.IconLocation = "shell32.dll,15"

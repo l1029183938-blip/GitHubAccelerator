@@ -21,14 +21,16 @@ function buildPac(){
   return _pac;
 }
 
-async function apply(){
-  if(_rf||_sw) return;
+async function apply(force){
+  if(!force&&(_rf||_sw)) return;
   var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus"]);
   var on=s.enabled===true;
   if(!on){
-    await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
-    await chrome.action.setBadgeText({text:""});
-    await chrome.action.setIcon({path:{"16":"icon16_off.png","48":"icon48_off.png","128":"icon128_off.png"}});
+    try{
+      await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
+      await chrome.action.setBadgeText({text:""});
+      await chrome.action.setIcon({path:{"16":"icon16_off.png","48":"icon48_off.png","128":"icon128_off.png"}});
+    }catch(e){}
     return;
   }
   try{
@@ -87,11 +89,9 @@ chrome.runtime.onStartup.addListener(init);
 // 开关即时响应，节点切换防抖异步
 var _debounce=null,_lastAid=null;
 chrome.storage.onChanged.addListener(function(c){
-  if(_rf||_sw) return;
-
-  // 开关变化 → 立即响应
+  // 开关变化 → 立即响应（优先级最高，不受 _sw/_rf 限制，避免竞态条件导致代理无法关闭）
   if(c.enabled){
-    apply();
+    apply(true);
     // 刚启用且无节点数据 → 异步切换
     if(c.enabled.newValue===true){
       (async function(){
@@ -102,6 +102,8 @@ chrome.storage.onChanged.addListener(function(c){
     }
     return;
   }
+
+  if(_rf||_sw) return;
 
   // 模式变化 → 立即应用
   if(c.mode){ apply(); return; }
