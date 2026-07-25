@@ -27,14 +27,14 @@ async function apply(force){
   var on=s.enabled===true;
   if(!on){
     try{
-      await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
+       await chrome.proxy.settings.set({ value: { mode: "system" }, scope: "regular" });
       await chrome.action.setBadgeText({text:""});
       await chrome.action.setIcon({path:{"16":"icon16_off.png","48":"icon48_off.png","128":"icon128_off.png"}});
     }catch(e){}
     return;
   }
   try{
-    if(s.mode==="direct") await chrome.proxy.settings.set({value:{mode:"direct"},scope:"regular"});
+    if(s.mode==="direct") {await chrome.proxy.settings.set({value: { mode: "system" },scope: "regular"});}// 直连模式 → 使用系统代理（让 Chrome 听操作系统的）
     else if(s.mode==="global") await chrome.proxy.settings.set({value:{mode:"fixed_servers",rules:{singleProxy:{scheme:"http",host:"127.0.0.1",port:7890}}},scope:"regular"});
     else await chrome.proxy.settings.set({value:{mode:"pac_script",pacScript:{data:buildPac()}},scope:"regular"});
     var st=(s.nodeStatus||{})[s.activeNode||"1"];
