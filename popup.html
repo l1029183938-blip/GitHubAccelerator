@@ -1,13 +1,24 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
 <body>
-<div class="hdr"><span class="title">代理开关</span>
-<label class="tgl"><input type="checkbox" id="mt"><span class="sld"></span></label></div>
-<div class="seg" id="sg">
-<button data-m="direct">直连</button><button data-m="rule" class="on">规则</button><button data-m="global">全局</button></div>
-<div class="stbar"><span class="dot" id="sd"></span><span id="st">代理已关闭</span></div>
-<div class="nlist" id="nl"></div>
-<button class="btn" id="br">刷新检测</button>
-<div class="ft"></div>
+<div class="wrap">
+  <div class="hdr glass">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">GitHub加速器</div>
+        <div class="logo-sub">GitHubAccelerator v3</div>
+      </div>
+    </div>
+    <label class="tgl"><input type="checkbox" id="mt"><span class="sld"></span></label>
+  </div>
+  <div class="seg glass" id="sg">
+    <button data-m="direct">直连</button><button data-m="rule" class="on">规则</button><button data-m="global">全局</button>
+  </div>
+  <div class="stbar glass"><span class="dot" id="sd"></span><span class="st-text" id="st">加速已关闭</span></div>
+  <div class="nlist" id="nl"></div>
+  <button class="btn" id="br">⚡ 刷新检测</button>
+  <div class="ft">Powered by Clash · 端口 7890</div>
+</div>
 <script src="popup.js"></script>
 </body></html>

@@ -1,7 +1,10 @@
-param($d)
+﻿param($d)
+
+# 清理 setup.bat 传入时因 %~dp0 末尾 \ 导致的多余引号和斜杠
+$d = $d.TrimEnd('"').TrimEnd('\')
 
 # Build shortcut path from env (avoid batch parameter parsing issues)
-$p = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\ProxySwitch.lnk"
+$p = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\GitHubAccelerator.lnk"
 
 # Ensure startup directory exists
 $startupDir = Split-Path $p -Parent

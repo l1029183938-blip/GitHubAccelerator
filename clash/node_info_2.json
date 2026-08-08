@@ -1,4 +1,7 @@
 ﻿{
-    "server":  "-",
-    "location":  ""
+    "status":  "down",
+    "latency":  0,
+    "server":  "163.172.117.163",
+    "id":  2,
+    "location":  "巴黎, 法国"
 }

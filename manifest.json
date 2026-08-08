@@ -1,24 +1,25 @@
 {
   "manifest_version": 3,
-  "name": "代理开关",
-  "version": "2.2",
-  "description": "一个简单的浏览器代理切换插件",
+  "name": "GitHub加速器",
+  "version": "3.0.0",
+  "description": "可以加速访问GitHub",
   "permissions": ["proxy", "storage"],
+  "host_permissions": ["http://127.0.0.1:9877/*"],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "代理开关",
+    "default_title": "GitHub加速器",
     "default_icon": {
-      "16": "icon16.png",
-      "48": "icon48.png",
-      "128": "icon128.png"
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
     }
   },
   "background": {
     "service_worker": "background.js"
   },
   "icons": {
-    "16": "icon16.png",
-    "48": "icon48.png",
-    "128": "icon128.png"
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

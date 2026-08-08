@@ -9,6 +9,7 @@ $RECYCLE.BIN/
 # 临时文件
 *.tmp
 *.log
+*.pid
 _fix_*.ps1
 _check.ps1
 
@@ -21,4 +22,5 @@ _check.ps1
 clash/config.yaml
 clash/config_tmp.yaml
 clash/node_info.json
+clash/current_node.txt
 clash/configs/*.yaml
