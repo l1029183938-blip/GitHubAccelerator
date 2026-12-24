@@ -17,40 +17,27 @@ echo.
 if not exist "%~dp0manifest.json" (echo [ERR] manifest.json not found & pause & exit /b 1)
 if not exist "%~dp0clash\clash.meta-windows-386.exe" (echo [ERR] clash.exe not found & pause & exit /b 1)
 
-echo [1/3] Starting Clash...
+if not exist "%~dp0clash-core.ps1" (echo [ERR] clash-core.ps1 not found & pause & exit /b 1)
+if not exist "%~dp0clash-helper.ps1" (echo [ERR] clash-helper.ps1 not found & pause & exit /b 1)
+echo [1/3] Starting Clash and Helper...
 echo ----------------------------------------
-REM Copy default config if no config exists
-if not exist "%~dp0clash\config.yaml" (
-    if exist "%~dp0config.default.yaml" (
-        copy "%~dp0config.default.yaml" "%~dp0clash\config.yaml" >nul
-        echo Default config copied
-    )
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-proxy.ps1" -Upgrade
+if errorlevel 1 (
+    echo [WARN] Startup incomplete. See %TEMP%\GitHubAccelerator_start.log
+    pause
+    exit /b 1
 )
-REM Start Clash hidden
-start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0start-proxy.ps1"
-echo Waiting for Clash...
-set /a n=0
-:wait
-timeout /t 1 /nobreak >nul
-set /a n+=1
-netstat -ano | findstr ":7890" | findstr "LISTENING" >nul
-if %errorlevel% equ 0 goto ready
-if %n% lss 10 goto wait
-echo [WARN] Clash not ready after 10s, may need admin or check antivirus
-goto next
-:ready
-echo Clash running on port 7890
-:next
 
 echo.
 echo [2/3] Auto-start (scheduled task)...
 echo ----------------------------------------
+set "result="
+set "sp=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\GitHubAccelerator.lnk"
 for /f "tokens=*" %%r in ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0register-task.ps1" -d "%~dp0"') do set result=%%r
 if "%result%"=="OK" (
     echo Auto-start task registered successfully
 ) else (
     echo [WARN] Scheduled task failed, using Startup shortcut as fallback...
-    set "sp=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\GitHubAccelerator.lnk"
     if exist "%sp%" del /f /q "%sp%" >nul 2>&1
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-shortcut.ps1" -d "%~dp0"
     if exist "%sp%" (echo Startup shortcut created) else (echo [ERR] Both methods failed)
@@ -64,6 +51,6 @@ echo 2. Enable Developer Mode
 echo 3. Load unpacked: %~dp0
 echo.
 echo ========================================
-echo Done. Click extension icon to use.
+echo Done. Reload an existing extension after upgrading.
 echo ========================================
 pause

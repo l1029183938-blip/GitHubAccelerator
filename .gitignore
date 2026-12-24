@@ -24,3 +24,11 @@ clash/config_tmp.yaml
 clash/node_info.json
 clash/current_node.txt
 clash/configs/*.yaml
+
+# Local route data, validation and recovery state
+clash/node_info_*.json
+clash/_geo_task.json
+clash/cfg_tmp*.yaml
+clash/candidate.yaml
+clash/rollback.json
+clash/probe/

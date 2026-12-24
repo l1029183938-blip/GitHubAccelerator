@@ -1,27 +1,65 @@
-﻿param([string]$d = "")
+﻿param([string]$d = '', [switch]$Stop, [switch]$Upgrade)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'clash-core.ps1')
+$helperFile = Join-Path $PSScriptRoot 'clash-helper.ps1'
+$log = Join-Path $env:TEMP 'GitHubAccelerator_start.log'
+$endpoint = 'http://127.0.0.1:9877/v4'
 
-$log = "$env:TEMP\GitHubAccelerator_start.log"
-"$(Get-Date) - Starting start-proxy.ps1" | Out-File $log -Append
-
-# 优先用调用方传入的目录参数，避免 wscript 启动时 MyCommand.Path 不可靠
-if (-not $d -or -not (Test-Path $d)) {
-    $d = Split-Path -Parent $MyInvocation.MyCommand.Path
+function Get-LocalHelper {
+    $escaped = [regex]::Escape($helperFile)
+    $pattern = '(?:^|\s)-File\s+(?:"' + $escaped + '"|' + $escaped + ')(?:\s|$)'
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -OperationTimeoutSec 3 |
+        Where-Object { $_.CommandLine -match $pattern }
 }
-"$(Get-Date) - WorkDir=$d" | Out-File $log -Append
-
-# 如果 Clash 已在运行则跳过，避免重复启动
-$existing = Get-Process -Name "clash.meta-windows-386" -ErrorAction SilentlyContinue
-if ($existing) {
-    "$(Get-Date) - Clash already running (PID $($existing.Id)), skipping." | Out-File $log -Append
-    exit 0
+function Get-HelperStatus {
+    try { return Invoke-RestMethod -Uri "$endpoint/status" -TimeoutSec 4 -ErrorAction Stop }
+    catch { return $null }
 }
 
-$cfg = Join-Path $d "clash\config.yaml"
-$def = Join-Path $d "config.default.yaml"
-if (-not (Test-Path $cfg) -and (Test-Path $def)) { Copy-Item $def $cfg -Force }
-$clash = Join-Path $d "clash\clash.meta-windows-386.exe"
-$cdir = Join-Path $d "clash"
-Start-Process -FilePath $clash -ArgumentList ('-d "' + $cdir + '"') -WindowStyle Hidden
-Start-Sleep 2
-$hlp = Join-Path $d "clash-helper.ps1"
-Start-Process -FilePath "powershell.exe" -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $hlp + '"') -WindowStyle Hidden
+try {
+    $helpers = @(Get-LocalHelper)
+    if ($Stop -or $Upgrade) {
+        if ($helpers.Count -and (Get-HelperStatus).busy) { throw 'Helper busy. Please wait for the operation to finish and retry.' }
+        foreach ($row in $helpers) {
+            $proc = Get-Process -Id $row.ProcessId -ErrorAction SilentlyContinue
+            if ($proc -and $proc.Path -eq $row.ExecutablePath) {
+                $proc.Kill()
+                if (!$proc.WaitForExit(4000)) { throw 'Helper did not exit.' }
+            }
+        }
+        $helpers = @()
+        Stop-LocalCore $probeDir
+    }
+    if ($Stop) {
+        Stop-LocalCore $cdir
+        Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'clash_helper.pid') -ErrorAction SilentlyContinue
+        exit 0
+    }
+    if (!$helpers.Count) {
+        $argsLine = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$helperFile`""
+        $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argsLine -WindowStyle Hidden -PassThru
+    }
+    $requested = $false
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 35) {
+        Start-Sleep -Milliseconds 500
+        if ($proc -and $proc.HasExited) { throw 'Helper failed to start. Check port 9877.' }
+        $status = Get-HelperStatus
+        if ($status.api -ne 4 -or $status.busy) { continue }
+        if ($status.ready -and $status.port -eq $mainPort) {
+            Write-Host "Clash ready on $mainPort, Helper ready on 9877."
+            exit 0
+        }
+        if ($requested) { throw 'Core failed to start. Check the configuration and proxy port.' }
+        $token = [guid]::NewGuid().ToString('N')
+        $url = "$endpoint/recover/$($status.node)/$token"
+        $reply = Invoke-RestMethod -Method Post -Uri $url -Headers @{'X-GHA-Client'='4'} -TimeoutSec 5
+        $requested = $reply.accepted
+    }
+    throw 'Timed out waiting for Helper and Clash.'
+} catch {
+    $message = "$(Get-Date) - $($_.Exception.Message)"
+    $message | Out-File -LiteralPath $log -Append
+    Write-Host "[ERROR] $message"
+    exit 1
+}

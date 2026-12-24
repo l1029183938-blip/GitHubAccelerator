@@ -4,35 +4,21 @@
   --glass:rgba(255,255,255,0.58);--glass-bd:rgba(255,255,255,0.85);
   --shadow:rgba(100,120,200,0.10);
 }
-/* 强制不让任何元素撑开边界 */
-html, body {
-  overflow: hidden !important;  
-}
-.wrap {
-  width: 100%;
-  padding: 13px;
- /* box-sizing: border-box; /* 确保 padding 不会外扩 */
-}
 *{margin:0;padding:0;box-sizing:border-box}
+html{width:310px;overflow:hidden;background:#fff}
 body{
-  width:310px;min-height:0;
+  width:100%;min-height:0;
   font-family:-apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
   font-size:13px;-webkit-font-smoothing:antialiased;user-select:none;
-  background:#ffffff;
+  /* Paint the glow without extending the popup's measured content width. */
+  background:
+    radial-gradient(circle,rgba(79,140,255,0.14) 0%,transparent 70%) right -50px top -70px / 220px 220px no-repeat,
+    radial-gradient(circle,rgba(123,95,255,0.12) 0%,transparent 70%) left -45px bottom 10px / 170px 170px no-repeat,
+    #fff;
   position:relative;
   overflow:hidden;
   border:1px solid rgba(120,130,200,0.2);
   box-shadow:0 0 0 1px rgba(100,110,180,0.12);
-}
-body::before{
-  content:"";position:absolute;width:220px;height:220px;border-radius:50%;
-  background:radial-gradient(circle,rgba(79,140,255,0.14) 0%,transparent 70%);
-  top:-70px;right:-50px;pointer-events:none;z-index:0;
-}
-body::after{
-  content:"";position:absolute;width:170px;height:170px;border-radius:50%;
-  background:radial-gradient(circle,rgba(123,95,255,0.12) 0%,transparent 70%);
-  bottom:10px;left:-45px;pointer-events:none;z-index:0;
 }
 .wrap{padding:13px;position:relative;z-index:1;display:flex;flex-direction:column;gap:9px;}
 .glass{
@@ -91,3 +77,14 @@ body::after{
 .btn:active{transform:translateY(0) scale(.98);}
 .btn:disabled{background:rgba(79,140,255,0.28);box-shadow:none;cursor:not-allowed;transform:none;}
 .ft{text-align:center;font-size:10px;color:var(--t3);padding-top:4px;border-top:1px solid rgba(0,0,0,0.06);}
+
+[hidden],#notice:empty{display:none!important}
+.nitem{font:inherit;text-align:left;color:inherit;width:100%}
+.ninfo>span{display:block}
+.last{font-size:10px;color:var(--t2);margin-top:3px}
+.st-text{white-space:normal;overflow-wrap:anywhere}
+#notice{color:#94500b;background:#fff4e2;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5}
+#actions{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.btn{font-size:12px;padding:9px 3px}
+.btn.secondary{background:#edf3ff;color:#295cbd;box-shadow:none}
+.tgl input:focus-visible+.sld{outline:2px solid var(--acc);outline-offset:2px}

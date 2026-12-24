@@ -1,5 +1,5 @@
 // GFW 被墙域名列表（去重后）
-// 共 6069 个域名
+// 共 6073 个域名
 const GFW_DOMAINS = [
   "000webhost.com",
   "030buy.com",
@@ -2034,7 +2034,11 @@ const GFW_DOMAINS = [
   "girlbanker.com",
   "git.io",
   "github.blog",
+  "ghcr.io",
   "github.com",
+  "github.dev",
+  "githubcopilot.com",
+  "githubstatus.com",
   "github.io",
   "githubassets.com",
   "githubusercontent.com",
@@ -2325,7 +2329,7 @@ const GFW_DOMAINS = [
   "googlepagecreator.com",
   "googleplay.com",
   "googleplus.com",
-  "googlescholar.comUSA",
+  "googlescholar.com",
   "googlesile.com",
   "googlesource.com",
   "googleusercontent.com",

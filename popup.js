@@ -1,101 +1,82 @@
-// GitHubAccelerator popup
-var NODES=[{id:"1",name:"线路1"},{id:"2",name:"线路2"}];
-var $=function(s){return document.querySelector(s);};
-var mt=$("#mt"),sg=$("#sg"),sd=$("#sd"),st=$("#st"),nl=$("#nl"),br=$("#br");
-var _loading=false,_dirty=false,_aid="1";
+// Render only the worker's committed snapshot; never race it with a separate HTTP request.
+const $ = id => document.getElementById(id);
+const toggle = $('mt'), modes = $('sg'), list = $('nl');
+const operations = {switch:'切换中',test:'检测中',reconnect:'重新连接中',update:'更新配置中',recover:'启动内核中',waiting:'等待后台任务'};
+let revision = 0;
 
-async function load(){
-  if(_loading){_dirty=true;return;}
-  _loading=true;
-  try{
-    // 先快速渲染基本状态
-    var s=await chrome.storage.local.get(["enabled","mode","activeNode","nodeStatus","nodeInfo"]);
-    var on=s.enabled===true,mode=s.mode||"rule";
-    _aid=s.activeNode||"1";
-    var ns=s.nodeStatus||{},ni=s.nodeInfo||{};
-    mt.checked=on;
-    sg.querySelectorAll("button").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode);});
-    updateBar(on,mode,ns,ni);
-    renderList(on,mode,ns,ni);
-    // 然后异步拿helper数据更新详情
-    fetchHelper(on,mode,ns,ni);
-  }finally{
-    _loading=false;
-    if(_dirty){_dirty=false;load();}
-  }
+function time(value) {
+  const date = new Date(value);
+  const today = date.toDateString() === new Date().toDateString();
+  return (today ? '' : date.toLocaleDateString() + ' ') + date.toLocaleTimeString('zh-CN',{hour12:false});
 }
 
-async function fetchHelper(on,mode,ns,ni){
-  try{
-    var r=await fetch("http://127.0.0.1:9877/status");
-    var d=await r.json();
-    var nid=d.node!=null?String(d.node):_aid;
-    if(d.server && d.server!=="-") ni[nid]={location:d.location||"",server:d.server,latency:d.latency||0};
-    if(ns[nid]!=="switching") ns[nid]=d.running?"ok":"down";
-  }catch(e){}
-  updateBar(on,mode,ns,ni);
-  renderList(on,mode,ns,ni);
+function status(view) {
+  if (view.proxyError) return ['down',view.proxyError];
+  if (!view.enabled) return ['', '加速已关闭'];
+  if (view.mode === 'direct') return ['', '直连模式 · 不使用代理'];
+  if (view.busy) return ['chk',operations[view.busy] + (view.job ? ' · 线路' + view.job.id : '')];
+  if (view.helperError) return ['down',view.helperError];
+  if (view.align && view.actual !== view.desired) return ['chk','等待确认线路' + view.desired];
+  if (!view.actual) return ['down',view.running ? '代理端口未就绪' : 'Clash 未运行'];
+  const info = view.nodes[view.actual];
+  if (info?.status === 'ok') return ['ok','线路' + view.actual + ' · GitHub 可访问'];
+  if (info?.error) return ['down',info.error];
+  return ['', '线路' + view.actual + ' · 尚未验证'];
 }
 
-function updateBar(on,mode,ns,ni){
-  sd.className="dot";
-  if(!on){st.textContent="加速已关闭";return;}
-  if(mode==="direct"){st.textContent="直连模式";return;}
-  var info=(ni&&ni[_aid])||{},loc=info.location||"",srv=(info.server&&info.server!=="-")?info.server:"",s=ns[_aid];
-  if(s==="switching"){sd.classList.add("chk");st.textContent="切换中...";}
-  else if(s==="ok"){sd.classList.add("ok");st.textContent=loc||srv||"加速成功";}
-  else if(s==="down"){sd.classList.add("down");st.textContent="Clash未运行";}
-  else{sd.classList.add("unk");st.textContent="状态未知";}
+function line(view,id) {
+  const info = view.nodes[id] || {};
+  const progress = view.busy && view.job?.id === id;
+  const selected = view.actual === id;
+  const button = document.createElement('button');
+  button.className = 'nitem' + (selected ? ' on' : '');
+  button.dataset.id = id;
+  button.setAttribute('aria-pressed',String(selected));
+  button.innerHTML = '<span class="radio"></span><span class="ninfo"><span class="nname"></span><span class="ndetail"></span><span class="last"></span></span><span class="nst"></span>';
+  const pending = view.align && view.desired === id && !selected;
+  button.querySelector('.nname').textContent = '线路' + id + (pending ? ' · 待切换' : selected ? ' · 当前' : '');
+  const detail = [info.server,info.location].filter(Boolean).join(' · ');
+  button.querySelector('.ndetail').textContent = detail || '暂无节点信息';
+  button.title = detail;
+  const subtitle = progress ? operations[view.busy] : info.error || (info.status === 'ok' ? info.latency+' ms' : '未验证');
+  button.querySelector('.last').textContent = subtitle + (info.lastSuccess ? ' · 上次成功 ' + time(info.lastSuccess) : '');
+  const color = progress ? 'chk' : view.helperError ? '' : info.status === 'timeout' ? 'down' : info.status || '';
+  button.querySelector('.nst').className = 'nst ' + color;
+  return button;
 }
 
-function renderList(on,mode,ns,ni){
-  if(!on||mode==="direct"){nl.style.display="none";return;}
-  nl.style.display="";
-  var h="";
-  for(var i=0;i<NODES.length;i++){
-    var n=NODES[i],isA=n.id===_aid,s=ns[n.id]||"",info=(ni&&ni[n.id])||{};
-    var detail=(info.server&&info.server!=="-")?info.server:"";
-    if(info.server&&info.location) detail=info.server+"  "+info.location;
-    if(info.latency) detail=detail+"  "+info.latency+"ms";
-    if(s==="switching"&&!detail) detail="切换中...";
-    var disabledClass = (s === "switching") ? " disabled" : "";
-var disabledStyle = (s === "switching") ? ' style="pointer-events:none; opacity:0.6;"' : "";
-h+='<div class="nitem'+(isA?" on":"")+disabledClass+'" data-id="'+n.id+'"'+disabledStyle+'><span class="radio"></span><div class="ninfo"><div class="nname">'+esc(n.name)+'</div><div class="ndetail">'+esc(detail)+'</div></div><span class="nst '+s+'"></span></div>';
-  }
-  nl.innerHTML=h;
- nl.onclick=async function(e){
-    var item=e.target.closest(".nitem");
-    if(!item) return;
-    var id=item.dataset.id;
-    var s = await chrome.storage.local.get("nodeStatus");
-    var ns = s.nodeStatus || {};
-    if(ns[id] === "switching") return;
-    if(id === _aid){
-      chrome.runtime.sendMessage({action:"switchNode",id:id});
-      return;
-    }
-    await chrome.storage.local.set({activeNode: id});
+function render(view) {
+  if (!view) return;
+  toggle.checked = view.enabled;
+  for (const b of modes.querySelectorAll('button')) b.classList.toggle('on',b.dataset.m === view.mode);
+  const [kind,label] = status(view);
+  $('sd').className = 'dot ' + kind;
+  $('st').textContent = label;
+  const active = view.enabled && view.mode !== 'direct';
+  list.hidden = $('actions').hidden = !active;
+  if (active) list.replaceChildren(...['1','2'].map(id => line(view,id)));
+  $('notice').textContent = active ? view.notice : '';
+  $('port').textContent = view.port;
+  for (const b of $('actions').querySelectorAll('button')) b.disabled = !!view.busy;
+  $('br').textContent = view.busy === 'test' ? '检测中…' : '刷新检测';
+}
+
+async function send(action, data={}) {
+  try {
+    const reply = await chrome.runtime.sendMessage({action,...data});
+    if (reply?.error) throw Error(reply.error);
+  } catch { $('notice').textContent = '扩展后台未响应，请重新打开弹窗'; }
+}
+
+toggle.onchange = () => send('preferences',{enabled:toggle.checked});
+modes.onclick = e => { if (e.target.dataset.m) send('preferences',{mode:e.target.dataset.m}); };
+list.onclick = e => {
+  const row = e.target.closest('.nitem');
+  if (row) send('switch',{id:row.dataset.id});
 };
-}
-
-mt.onchange=async function(){await chrome.storage.local.set({enabled:mt.checked});};
-sg.onclick=function(e){if(e.target.tagName==="BUTTON"&&e.target.dataset.m) chrome.storage.local.set({mode:e.target.dataset.m});};
-br.onclick=async function(){
-  if(br.disabled) return;
-  var cur=await chrome.storage.local.get("nodeStatus");
-  var ns=cur.nodeStatus||{};
-  for(var k in ns){ if(ns[k]==="switching") return; }
-  br.disabled=true;br.textContent="检测中...";
-  try{await Promise.race([chrome.runtime.sendMessage({action:"refreshNodes"}),new Promise(function(r){setTimeout(r,20000);})]);}catch(e){}
-  await load();
-  br.disabled=false;br.textContent="刷新检测";
-};
-
-var _debounce=null;
-chrome.storage.onChanged.addListener(function(){
-  if(_debounce) clearTimeout(_debounce);
-  _debounce=setTimeout(function(){_debounce=null;load();},200);
+$('actions').onclick = e => { if (e.target.dataset.action) send(e.target.dataset.action); };
+chrome.storage.onChanged.addListener((changes,area) => {
+  if (area === 'local' && changes.view) { revision++; render(changes.view.newValue); }
 });
-
-function esc(s){var d=document.createElement("div");d.textContent=s;return d.innerHTML;}
-load();
+chrome.storage.local.get('view').then(({view}) => { if (!revision) render(view); });
+send('sync');

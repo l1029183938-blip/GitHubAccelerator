@@ -1,10 +1,16 @@
 {
   "manifest_version": 3,
   "name": "GitHub加速器",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "可以加速访问GitHub",
-  "permissions": ["proxy", "storage"],
-  "host_permissions": ["http://127.0.0.1:9877/*"],
+  "permissions": [
+    "proxy",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:9877/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "GitHub加速器",
