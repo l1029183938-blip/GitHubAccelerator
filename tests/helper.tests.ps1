@@ -4,6 +4,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('gha-tests-' + [guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($dir)
 Copy-Item -LiteralPath (Join-Path $root 'clash-core.ps1') -Destination $dir
+$env:LOCALAPPDATA = $dir
 . (Join-Path $dir 'clash-core.ps1')
 $null = [IO.Directory]::CreateDirectory((Join-Path $cdir 'configs'))
 function Assert($value, $label) {
@@ -81,13 +82,48 @@ Assert ($r.ok -and $r.source -eq 'current') 'reconnect without download'
 $r = Invoke-RouteAction 'switch' '2' (Join-Path $dir 'missing')
 Assert ($r.ok -and $r.source -eq 'cache') 'offline switch uses known cache'
 
+$bestId='p1234567890abcdef'
+$bestPath=Join-Path $cdir 'optimized.json'
+Write-Atomic $bestPath (@{items=@(@{id=$bestId; config=(New-Sample 'best.example'); server='best.example'; successes=3})} | ConvertTo-Json -Depth 5)
+$r=Invoke-RouteAction 'switch' $bestId (Join-Path $dir 'missing')
+Assert ($r.ok -and $r.source -eq 'optimized' -and (Get-NodeId) -eq $bestId) 'activate optimized route using local cache'
+$state=Get-CoreState
+Assert ($state.best.Count -eq 1 -and !$state.best[0].config) 'API does not expose route configuration'
+Write-Atomic $bestPath '{invalid'
+Assert ((Get-CoreState).node -eq $bestId) 'malformed shortlist cannot break active route'
+$r=Invoke-RouteAction 'switch' '2' $remote
+Assert ($r.ok -and (Get-NodeId) -eq '2') 'return to fallback with missing shortlist'
+
+$subDir=Join-Path $dir 'GitHubAccelerator'
+$null=[IO.Directory]::CreateDirectory($subDir)
+$uid='u1111111111111111'
+$fixture=@{id=$uid;group='Demo';name='Example';server='mine.example';config=(New-Sample 'mine.example')}
+Write-Atomic (Join-Path $subDir 'subscriptions.json') (@{groups=@{Demo=@{url='https://example.org/demo';nodes=@($fixture)}}} | ConvertTo-Json -Depth 8)
+$r=Invoke-RouteAction 'switch' $uid (Join-Path $dir 'missing')
+Assert ($r.ok -and (Get-NodeId) -eq $uid) 'switch to a local personal route'
+$state=Get-CoreState
+Assert ($state.personal.Count -eq 1 -and !$state.personal[0].config -and !$state.personal[0].url) 'local helper only returns subscription metadata'
+Assert (!(Test-Path (Join-Path $cdir "configs\config_$uid.yaml"))) 'no private configuration in public cache'
 # Run the actual listener functions with a fake core in a separate runspace.
 $helperText = [IO.File]::ReadAllText((Join-Path $root 'clash-helper.ps1'))
 $head = $helperText.Substring(0,$helperText.IndexOf('$listener ='))
+# Exercise the actual worker queue with fake routes, no external network or installed services.
+$batchCode = (Get-Command Invoke-PersonalBatch).ScriptBlock.ToString()
 $fakeCore = @'
+$probeDir=$PSScriptRoot
+function Get-Personal {
+    foreach ($i in 1..16) { @{id=('u'+$i.ToString('x16'));config='fixture'} }
+}
+function Test-Route($id,$base,$slotDir,$raw,$shared) {
+    if ($raw -ne 'fixture') {throw 'bad input'}
+    $delay = if ($id.EndsWith('1')) {100} else {420}
+    for ($ms=0; $ms -lt $delay -and !$shared.Cancelled; $ms+=20) { Start-Sleep -Milliseconds 20 }
+    return @{id=$id;status='ok';latency=$delay;slot=(Split-Path $slotDir -Leaf)}
+}
 function Get-CoreState { return @{node='1';running=$true;ready=$true;port=7890} }
 function Invoke-RouteAction($action,$id,$base) { Start-Sleep -Milliseconds 250; return @{ok=$true;check=@{id=$id;status='ok'}} }
 '@
+$fakeCore += "`nfunction Invoke-PersonalBatch {`n$batchCode`n}"
 Write-Atomic (Join-Path $dir 'clash-core.ps1') $fakeCore
 Write-Atomic (Join-Path $dir 'listener.ps1') $head
 . (Join-Path $dir 'listener.ps1')
@@ -129,3 +165,33 @@ $reply=Invoke-FixtureRequest $post
 Assert (!$reply.accepted) 'no command accepted without client header'
 $reply=Invoke-FixtureRequest "$post`r`nX-GHA-Client: 4"
 Assert ($reply.accepted) 'HTTP command header handled'
+
+$token='c'*32
+$ids=@(1..12 | ForEach-Object { 'u'+$_.ToString('x16') })
+$requestBody = $ids -join ','
+$headers = "POST /v4/batch/1/$token HTTP/1.1`r`nHost: localhost`r`nX-GHA-Client: 4`r`nContent-Length: $($requestBody.Length)`r`n`r`n"
+$reply = Invoke-FixtureRequest ($headers+$requestBody)
+Assert ($reply.accepted) 'batch accepted through real HTTP body parser'
+$clock=[Diagnostics.Stopwatch]::StartNew()
+$peak=0
+$partial=$false
+while ($work -and $clock.ElapsedMilliseconds -lt 8000) {
+    Start-Sleep -Milliseconds 40
+    $status=Invoke-FixtureRequest "GET /v4/status?op=$token HTTP/1.1"
+    if ($status.testing.Count -gt $peak) { $peak=$status.testing.Count }
+    if ($status.checks.Count -and $status.checks.Count -lt $ids.Count) { $partial=$true }
+}
+Assert ($status.result.ok -and $status.result.checks.Count -eq 12) 'all personal routes completed'
+Assert ($partial -and $peak -eq 4) 'partial results reach listener with four concurrent probes'
+$slots=@($status.result.checks.slot | Sort-Object -Unique)
+Assert ($slots.Count -eq 4 -and @($status.result.checks.id | Sort-Object -Unique).Count -eq 12) 'four isolated slots test each route once'
+$token='d'*32
+$reply=Get-Reply 'POST' "/v4/batch/1/$token" $true '1,2'
+Assert (!$reply.accepted) 'free nodes rejected from private batch'
+$reply=Get-Reply 'POST' "/v4/batch/1/$token" $true $requestBody
+$clock.Restart()
+while (!$work.task.IsCompleted -and !$work.progress.Done.Count -and $clock.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 25 }
+$null=Get-Reply 'POST' "/v4/cancel/1/$token" $true
+Assert ($work.task.AsyncWaitHandle.WaitOne(4000)) 'stop releases in-flight probes'
+$status=Get-Reply 'GET' "/v4/status?op=$token" $false
+Assert ($status.result.cancelled -and $status.result.checks.Count -gt 0 -and $status.result.checks.Count -lt 12) 'stop preserves partial results'

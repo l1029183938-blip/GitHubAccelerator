@@ -7,7 +7,7 @@
       <div class="logo-icon">⚡</div>
       <div>
         <div class="logo-text">GitHub加速器</div>
-        <div class="logo-sub">GitHubAccelerator v3.1</div>
+        <div class="logo-sub">GitHubAccelerator <span id="version"></span></div>
       </div>
     </div>
     <label class="tgl"><input aria-label="启用加速" type="checkbox" id="mt"><span class="sld"></span></label>
@@ -16,14 +16,26 @@
     <button data-m="direct">直连</button><button data-m="rule" class="on">规则</button><button data-m="global">全局</button>
   </div>
   <div class="stbar glass" role="status"><span class="dot" id="sd"></span><span class="st-text" id="st">加速已关闭</span></div>
+  <div id="sources" class="seg" hidden><button id="free">免费节点</button><button id="mine">我的订阅</button></div>
+  <div id="regionTools" hidden>
+    <select id="region" aria-label="优选地区"></select>
+    <button class="btn secondary" id="optimize">地区优选</button>
+  </div>
+  <div id="current" hidden><div class="current-title">当前使用</div><div id="currentLine"></div></div>
   <div class="nlist" id="nl" hidden></div>
-  <div id="notice" role="status"></div>
+  <div id="notice" hidden>
+    <span id="noticeText" role="status"></span>
+    <button type="button" id="noticeClose" aria-label="关闭提示" title="关闭提示">×</button>
+  </div>
   <div id="actions" hidden>
-    <button class="btn" id="br" data-action="refresh" title="分别通过两条线路访问 GitHub">刷新检测</button>
+    <button class="btn" id="br" data-action="refresh" title="检测当前线路及所选范围内的已有线路">刷新检测</button>
     <button class="btn secondary" data-action="reconnect" title="使用当前配置重新启动">重新连接</button>
     <button class="btn secondary" data-action="update" title="下载并验证当前线路最新配置">更新配置</button>
   </div>
-  <div class="ft">Powered by Clash · 端口 <span id="port">—</span></div>
+  <div class="ft"><span>Clash · 端口 <span id="port">—</span></span><button type="button" id="checkVersion">检查更新</button></div>
+  <div id="updateInfo" role="status" hidden><span id="updateText"></span> <a id="downloadVersion" target="_blank" rel="noopener noreferrer" hidden>下载新版</a></div>
 </div>
+<script src="regions.js"></script>
+<script src="version.js"></script>
 <script src="popup.js"></script>
 </body></html>

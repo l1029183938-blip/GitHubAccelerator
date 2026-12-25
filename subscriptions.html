@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>订阅设置 · GitHub 加速器</title><link rel="stylesheet" href="subscriptions.css"></head>
+<body><main><header><img src="icons/icon48.png" width="38" height="38" alt=""><div><small>GitHub 加速器</small><h1>我的订阅</h1></div></header>
+<section><h2>导入 Clash 订阅</h2>
+<form id="import"><fieldset id="fields">
+<label>订阅名称<input id="name" required maxlength="32" placeholder="例如：日常线路"></label>
+<label>导入方式<select id="type"><option value="url">HTTPS 订阅链接</option><option value="file">本地 YAML 文件</option></select></label>
+<label id="viaUrl">订阅链接<input id="url" type="password" autocomplete="off" placeholder="https://…" required></label>
+<label id="viaFile" hidden>Clash YAML 文件<input id="file" type="file" accept=".yaml,.yml"></label>
+<p>链接先直连，连接失败或下载较慢时通过本机代理重试。支持含 proxies 列表的 Clash YAML，最大 1 MB。同名导入会替换该订阅的节点。导入后在弹窗「我的订阅」中点击「检测全部」或按地区检测延迟。</p>
+<button type="submit">导入订阅</button></fieldset></form>
+<div role="status" id="result"></div></section>
+<section><h2>已保存的订阅</h2><div id="groups"></div></section>
+<footer>订阅链接和配置以明文保存在本机用户目录。只导入你信任的订阅。私人节点按订阅中的节点名称分组，只检测 GitHub 延迟，不额外请求出口识别服务。</footer>
+</main><script src="subscriptions.js"></script></body></html>

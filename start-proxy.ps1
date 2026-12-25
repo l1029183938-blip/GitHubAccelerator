@@ -29,6 +29,7 @@ try {
         }
         $helpers = @()
         Stop-LocalCore $probeDir
+        foreach ($n in 0..3) { Stop-LocalCore (Join-Path $probeDir "worker-$n") }
     }
     if ($Stop) {
         Stop-LocalCore $cdir

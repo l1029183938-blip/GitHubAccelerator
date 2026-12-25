@@ -32,3 +32,7 @@ clash/cfg_tmp*.yaml
 clash/candidate.yaml
 clash/rollback.json
 clash/probe/
+
+# Local shortlist and Python runtime
+clash/optimized.json
+__pycache__/

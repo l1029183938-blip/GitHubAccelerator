@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "GitHub加速器",
-  "version": "3.1.0",
+  "version": "3.2.0",
+  "options_page": "subscriptions.html",
   "description": "可以加速访问GitHub",
   "permissions": [
     "proxy",
