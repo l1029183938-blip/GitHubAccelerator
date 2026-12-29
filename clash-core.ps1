@@ -30,23 +30,8 @@ function Get-Optimized {
     }
 }
 
-function Update-Optimized($scope) {
-    if ($scope -eq '1') { $scope = 'ALL' }
-    if ($scope -cnotmatch '^(ALL|[A-Z]{2})$') { throw 'unsupported_feed' }
-    $file = Join-Path $PSScriptRoot 'optimize.py'
-    $python = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (!$python -or $python.Source -match '\\WindowsApps\\') { throw 'python_missing' }
-    $p = Start-Process -FilePath $python.Source -ArgumentList ('-B -E -s "' + $file + '" --region ' + $scope) -WindowStyle Hidden -PassThru
-    $null = $p.Handle
-    if (!$p.WaitForExit(265000)) { $p.Kill(); throw 'timeout' }
-    switch ($p.ExitCode) {
-        0 { return @{ok=$true} }
-        2 { throw 'no_sources' }
-        3 { throw 'no_candidates' }
-        4 { throw 'unsupported_feed' }
-        default { throw 'optimizer_failed' }
-    }
-}
+. (Join-Path $PSScriptRoot 'feeds.ps1')
+. (Join-Path $PSScriptRoot 'optimizer.ps1')
 
 function Get-Personal {
     $path = Join-Path $env:LOCALAPPDATA 'GitHubAccelerator\subscriptions.json'
@@ -62,25 +47,6 @@ function Get-Personal {
             }
         }
     } catch { return }
-}
-
-function Import-Personal($payload) {
-    $python = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (!$python -or $python.Source -match '\\WindowsApps\\') { return @{ok=$false;error='python_missing'} }
-    $file = Join-Path $PSScriptRoot 'subscriptions.py'
-    $start = [Diagnostics.ProcessStartInfo]::new($python.Source, ('-B -E -s "' + $file + '" ' + (Get-NodeId)))
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
-    $start.RedirectStandardInput = $true
-    $start.RedirectStandardOutput = $true
-    $p = [Diagnostics.Process]::Start($start)
-    try {
-        $p.StandardInput.Write($payload)
-        $p.StandardInput.Close()
-        if (!$p.WaitForExit(20000)) { $p.Kill(); return @{ok=$false;error='timeout'} }
-        if ($p.ExitCode -ne 0) { return @{ok=$false;error='import_failed'} }
-        return ($p.StandardOutput.ReadToEnd() | ConvertFrom-Json)
-    } finally { $p.Dispose() }
 }
 
 function Get-NodeId {
@@ -272,15 +238,15 @@ function Get-ExitRegion($port) {
     return ''
 }
 
-function Measure-Route($id,$raw,$proc,$port,$cancel=$null) {
+function Measure-Route($id,$raw,$proc,$port,$cancel=$null,$probeMs=0) {
     $server = Get-Server $raw
     $check = @{ id=$id; server=$server; status='down'; latency=0; location=''; error='proxy_failed' }
     try {
         if (!(Test-Listener $proc $port)) { throw 'not_ready' }
         $request = [Net.HttpWebRequest]::Create('https://github.com/')
-        $request.Method = 'HEAD'; $request.UserAgent = 'GitHubAccelerator/3.2.0'
+        $request.Method = 'HEAD'; $request.UserAgent = 'GitHubAccelerator/3.2.1'
         $request.Proxy = [Net.WebProxy]::new("http://127.0.0.1:$port")
-        $request.Timeout = if ($cancel) { 4500 } else { 8000 }
+        $request.Timeout = if ($probeMs) { $probeMs } elseif ($cancel) { 4500 } else { 8000 }
         $request.ReadWriteTimeout = $request.Timeout
         $request.AllowAutoRedirect = $false; $request.KeepAlive = $false
         $request.ConnectionGroupName = [guid]::NewGuid().ToString()
@@ -304,7 +270,7 @@ function Measure-Route($id,$raw,$proc,$port,$cancel=$null) {
                 $check.status = 'ok'; $check.error = ''
             }
         } finally { $res.Dispose() }
-        if ($check.status -eq 'ok' -and $id -notlike 'u*') {
+        if ($check.status -eq 'ok' -and !$probeMs -and $id -notlike 'u*') {
             $check.region = Get-ExitRegion $port
         }
         if (!(Test-Listener $proc $port)) { throw 'not_ready' }
@@ -318,8 +284,8 @@ function Measure-Route($id,$raw,$proc,$port,$cancel=$null) {
     return $check
 }
 
-function Test-Route($id,$base,$slotDir=$null,$privateRaw=$null,$cancel=$null) {
-    if ($id -eq (Get-NodeId)) {
+function Test-Route($id,$base,$slotDir=$null,$privateRaw=$null,$cancel=$null,$candidate=$null) {
+    if (!$candidate -and $id -eq (Get-NodeId)) {
         return Measure-Route $id ([IO.File]::ReadAllText($cfg)) (Get-LocalCore $cdir) $mainPort $cancel
     }
     # Each parallel worker exclusively owns one probe directory and port.
@@ -342,6 +308,7 @@ function Test-Route($id,$base,$slotDir=$null,$privateRaw=$null,$cancel=$null) {
     try {
         Write-Atomic $samplePath $sample
         $proc = Start-LocalCore $probeDir $port $cancel
+        if ($candidate) { return Measure-Candidate $candidate $proc $port $cancel }
         $check = Measure-Route $id $sample $proc $port $cancel
         if ($missing -and $check.status -eq 'ok') { Write-Atomic (Join-Path $cdir "configs\config_$id.yaml") $raw }
         return $check
@@ -355,11 +322,15 @@ function Invoke-PersonalBatch($ids,$shared,$file) {
     # Read the subscription once per batch. No credentials leave the worker.
     $routes = @{}
     foreach ($row in Get-Personal) { $routes[$row.id] = $row.config }
+    return Invoke-ProbeBatch $ids $shared $file $routes 4
+}
+
+function Invoke-ProbeBatch([string[]]$ids,$shared,$file,$routes,[int]$parallelism) {
     $jobs = [Collections.Concurrent.ConcurrentQueue[string]]::new()
     foreach ($id in $ids) { $jobs.Enqueue($id) }
     $workers = @()
     try {
-        for ($n=0; $n -lt [Math]::Min(4,$ids.Count); $n++) {
+        for ($n=0; $n -lt [Math]::Min($parallelism,$ids.Count); $n++) {
             $slot = Join-Path $probeDir "worker-$n"
             $ps = [PowerShell]::Create()
             $null = $ps.AddScript({
@@ -370,11 +341,15 @@ function Invoke-PersonalBatch($ids,$shared,$file) {
                     $shared.Active[$id] = $true
                     try {
                         if (!$routes[$id]) { throw 'node_changed' }
-                        $check = Test-Route $id '' $dir $routes[$id] $shared
+                        if ($id -like 'p*') {
+                            $check = Test-Route $id '' $dir $routes[$id].config $shared $routes[$id]
+                        } else {
+                            $check = Test-Route $id '' $dir $routes[$id] $shared
+                        }
                     } catch {
                         $check = @{id=$id; status='down'; latency=0; error=$_.Exception.Message}
                     } finally { $null = $shared.Active.TryRemove($id,[ref]$null) }
-                    if (!$shared.Cancelled) { $shared.Done.Enqueue($check) }
+                    if (!$shared.Cancelled -and $check) { $shared.Done.Enqueue($check) }
                 }
             }).AddArgument($file).AddArgument($jobs).AddArgument($routes).AddArgument($slot).AddArgument($shared)
             $workers += @{ps=$ps;task=$ps.BeginInvoke()}

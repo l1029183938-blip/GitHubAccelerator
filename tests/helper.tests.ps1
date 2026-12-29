@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('gha-tests-' + [guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($dir)
-Copy-Item -LiteralPath (Join-Path $root 'clash-core.ps1') -Destination $dir
+foreach ($f in 'clash-core.ps1','feeds.ps1','optimizer.ps1') { Copy-Item -LiteralPath (Join-Path $root $f) -Destination $dir }
 $env:LOCALAPPDATA = $dir
 . (Join-Path $dir 'clash-core.ps1')
 $null = [IO.Directory]::CreateDirectory((Join-Path $cdir 'configs'))
@@ -109,6 +109,7 @@ $helperText = [IO.File]::ReadAllText((Join-Path $root 'clash-helper.ps1'))
 $head = $helperText.Substring(0,$helperText.IndexOf('$listener ='))
 # Exercise the actual worker queue with fake routes, no external network or installed services.
 $batchCode = (Get-Command Invoke-PersonalBatch).ScriptBlock.ToString()
+$probeCode = (Get-Command Invoke-ProbeBatch).ScriptBlock.ToString()
 $fakeCore = @'
 $probeDir=$PSScriptRoot
 function Get-Personal {
@@ -123,7 +124,7 @@ function Test-Route($id,$base,$slotDir,$raw,$shared) {
 function Get-CoreState { return @{node='1';running=$true;ready=$true;port=7890} }
 function Invoke-RouteAction($action,$id,$base) { Start-Sleep -Milliseconds 250; return @{ok=$true;check=@{id=$id;status='ok'}} }
 '@
-$fakeCore += "`nfunction Invoke-PersonalBatch {`n$batchCode`n}"
+$fakeCore += "`nfunction Invoke-PersonalBatch {`n$batchCode`n}`nfunction Invoke-ProbeBatch {`n$probeCode`n}"
 Write-Atomic (Join-Path $dir 'clash-core.ps1') $fakeCore
 Write-Atomic (Join-Path $dir 'listener.ps1') $head
 . (Join-Path $dir 'listener.ps1')

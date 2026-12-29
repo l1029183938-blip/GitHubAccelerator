@@ -17,6 +17,7 @@ function Get-HelperStatus {
 }
 
 try {
+    if (!$Stop) { Initialize-Yaml }
     $helpers = @(Get-LocalHelper)
     if ($Stop -or $Upgrade) {
         if ($helpers.Count -and (Get-HelperStatus).busy) { throw 'Helper busy. Please wait for the operation to finish and retry.' }
@@ -29,7 +30,7 @@ try {
         }
         $helpers = @()
         Stop-LocalCore $probeDir
-        foreach ($n in 0..3) { Stop-LocalCore (Join-Path $probeDir "worker-$n") }
+        foreach ($n in 0..4) { Stop-LocalCore (Join-Path $probeDir "worker-$n") }
     }
     if ($Stop) {
         Stop-LocalCore $cdir
