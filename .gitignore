@@ -33,6 +33,6 @@ clash/candidate.yaml
 clash/rollback.json
 clash/probe/
 
-# Local shortlist and legacy runtime cache
+# Local shortlist and Python runtime
 clash/optimized.json
 __pycache__/

@@ -112,7 +112,7 @@ $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,9877)
 $listener.Start()
 try {
     Stop-LocalCore $probeDir
-    foreach ($n in 0..4) { Stop-LocalCore (Join-Path $probeDir "worker-$n") }
+    foreach ($n in 0..3) { Stop-LocalCore (Join-Path $probeDir "worker-$n") }
     $snapshot = Get-CoreState
     while ($true) {
         $client = $listener.AcceptTcpClient()

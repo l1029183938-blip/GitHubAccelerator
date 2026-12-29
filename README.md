@@ -1,8 +1,6 @@
-# GitHub 加速器 3.2.1
+# GitHub 加速器 3.2.0
 
 Windows 上的 Chrome / Edge 浏览器扩展，配合本机 Clash 和 PowerShell Helper 使用。浏览器规则只影响浏览器流量，不会自动修改 Git、Docker 或系统代理。
-
-**3.2.1 不需要安装 Python、PyYAML 或 Node.js。** 运行环境为 Windows PowerShell 5.1、.NET Framework 4.7 或更高版本和项目自带的 Clash。请完整解压项目并保留 `vendor/` 目录。已有订阅和优选缓存沿用原位置；从旧版升级时，重新运行 `setup.bat`，然后重新加载扩展，不必卸载或重新导入。
 
 ## 我的订阅与出口地区
 
@@ -18,7 +16,7 @@ Windows 上的 Chrome / Edge 浏览器扩展，配合本机 Clash 和 PowerShell
 
 全部地区最多 24 个候选，单地区最多 6 个；按服务器去重，优先复测历史节点并为新线路保留名额。最多 5 个独立测速任务并发。新节点首测 2.5 秒超时即淘汰，历史节点首测失败多给一次机会。每条线路最多测 3 次，至少成功 2 次才可入围。按成功率、延迟中位数、波动与历史表现排序。每个地区最多展示 2 条，历史池按地区分别保存最多 10 条。一次仅测某地区时，其他地区的结果不变。整轮无节点通过时保留上次名单，不代表上次名单仍可用。
 
-打开弹窗时自动对比 GitHub `master` 上的 `manifest.json`（成功后缓存 24 小时），也可以点击“检查更新”。只在远程版本更高时提供 GitHub 官方仓库的 master 分支 ZIP。检查优先读取 GitHub Raw，失败后依次尝试 jsDelivr CDN 和 GitHub API。CDN 可能有缓存延迟。自动检查失败后暂停 15 分钟，遇到 API 限流则参考返回的恢复时间；手动检查不受冷却限制。检查不上传本地节点信息。发布时请同步递增 `manifest.json` 的版本号。
+打开弹窗时自动对比 GitHub `master` 上的 `manifest.json`（成功后缓存 24 小时），也可以点击“检查更新”。只在远程版本更高时提供对应提交的 ZIP。检查需要能访问 GitHub API，不会上传本地节点信息。发布时请同步递增 `manifest.json` 的版本号。
 
 - Git 克隆安装：关闭加速，双击 `update.bat`。脚本只允许本仓库的 `master` 分支干净且可以快进到更高版本时更新，不覆盖本地改动。更新完成后按提示运行 `setup.bat`，再到扩展管理页重新加载。
 - ZIP 安装：退出正在进行的任务，关闭加速，解压新版到临时目录，备份原目录后将新版文件复制到原目录，保留本地 `clash/optimized.json` 和 `clash/config.yaml`。运行 `setup.bat` 并重新加载扩展。弹窗不会自行安装或执行下载的代码。
@@ -27,9 +25,9 @@ Windows 上的 Chrome / Edge 浏览器扩展，配合本机 Clash 和 PowerShell
 
 升级后先运行一次 `setup.bat`，再重新加载扩展。优选从 haiwanai/free-nodes 与 zhuhaiuk/free-nodes 取候选，使用独立临时端口访问 GitHub。原有两条线路仍可手动选择。
 
-免费优选和订阅管理由本地 PowerShell 后台和随包附带的 YAML 解析库完成。节点配置仅存放在本机 `clash/optimized.json`，请勿分享该文件。支持部分 SS、VLESS、VMess、Trojan、Hysteria2 配置，仅导入兼容的单节点字段。公开节点请优先用于浏览公开资料。使用优选线路时通过“优选节点”重新获取名单，“更新配置”仅用于原有两条线路。
+优选需要 Python 3.10+、PyYAML（`python -m pip install PyYAML`）和 Windows curl。节点配置仅存放在本机 `clash/optimized.json`，请勿分享该文件。支持部分 SS、VLESS、VMess、Trojan、Hysteria2 配置，仅导入兼容的单节点字段。公开节点请优先用于浏览公开资料。使用优选线路时通过“优选节点”重新获取名单，“更新配置”仅用于原有两条线路。
 
-## 从旧版升级或首次安装
+## 从 3.0 / 3.1 升级或首次安装
 
 1. 等待正在进行的切换、更新或检测结束，先关闭扩展里的加速开关。
 2. 在项目目录右键以管理员身份运行 **setup.bat**。升级时也要执行一次：新版扩展与旧 Helper 的控制接口不兼容。安装脚本会单独确认本目录的内核及 Helper，显示两个端口就绪后再继续。
@@ -65,11 +63,11 @@ Chrome 和 Edge 共用同一个 Helper。开启时会核对保存的目标线路
 
 ## 开发回归检查
 
-以下命令仅用于开发回归测试。JavaScript 测试使用 Node.js 22+，日常使用和安装不需要 Node.js。
+在项目根目录执行（Node.js 22+、Python 3.10+、PyYAML、Windows PowerShell 5.1）：
 
 ```powershell
 node --test tests/extension.test.cjs tests/version.test.cjs
-powershell.exe -NoProfile -File tests/feeds.tests.ps1
+python -B -m unittest discover -s tests
 powershell.exe -NoProfile -File tests/helper.tests.ps1
 ```
 

@@ -19,9 +19,6 @@ if not exist "%~dp0clash\clash.meta-windows-386.exe" (echo [ERR] clash.exe not f
 
 if not exist "%~dp0clash-core.ps1" (echo [ERR] clash-core.ps1 not found & pause & exit /b 1)
 if not exist "%~dp0clash-helper.ps1" (echo [ERR] clash-helper.ps1 not found & pause & exit /b 1)
-if not exist "%~dp0feeds.ps1" (echo [ERR] feeds.ps1 not found & pause & exit /b 1)
-if not exist "%~dp0optimizer.ps1" (echo [ERR] optimizer.ps1 not found & pause & exit /b 1)
-if not exist "%~dp0vendor\YamlDotNet.dll" (echo [ERR] YAML library missing. Extract the entire archive. & pause & exit /b 1)
 echo [1/3] Starting Clash and Helper...
 echo ----------------------------------------
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-proxy.ps1" -Upgrade

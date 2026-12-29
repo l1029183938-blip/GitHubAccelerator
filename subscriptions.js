@@ -7,7 +7,7 @@ const messages={
   denied:'订阅地址被拒绝或已失效，请到服务商页面重新复制。',
   redirect:'订阅返回了重定向，请使用服务商提供的最终 HTTPS 订阅地址。',
   http:'订阅服务暂时无法响应，请稍后重试。',
-  busy:'后台正在执行任务，请稍后再试。',active:'请先切换到其他订阅或免费线路，再修改当前订阅。',outdated:'请先运行新版 setup.bat 更新后台。',size:'文件不能超过 1 MB。',url:'请填写有效的 HTTPS 直连订阅地址。',limit:'最多 10 个订阅、共 300 个节点。',unsupported:'未发现支持的节点，请使用兼容的 Clash 配置。',format:'需要含 proxies 列表的 Clash YAML。',yaml_missing:'内置 YAML 组件不可用，请完整解压并运行 setup.bat。',python_missing:'请重新运行新版 setup.bat 以升级本地后台。',import_failed:'导入失败，请检查订阅格式、链接及连接。',timeout:'后台响应超时，重新打开设置页确认结果。'};
+  busy:'后台正在执行任务，请稍后再试。',active:'请先切换到其他订阅或免费线路，再修改当前订阅。',outdated:'请先运行新版 setup.bat 更新后台。',size:'文件不能超过 1 MB。',url:'请填写有效的 HTTPS 直连订阅地址。',limit:'最多 10 个订阅、共 300 个节点。',unsupported:'未发现支持的节点，请使用兼容的 Clash 配置。',format:'需要含 proxies 列表的 Clash YAML。',python_missing:'请安装 Python 和 PyYAML。',import_failed:'导入失败，请检查订阅格式、链接及连接。',timeout:'后台响应超时，重新打开设置页确认结果。'};
 let groups=new Map(),activeId,locked=false;
 function feedback(msg,error=false){el('result').className=error?'error':'';el('result').textContent=msg;}
 function encode(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}

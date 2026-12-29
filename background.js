@@ -8,8 +8,7 @@ const IDS = ['1', '2'];
 const validId = id => /^(?:[12]|[pu][a-f0-9]{16})$/.test(id);
 const modes = ['direct', 'rule', 'global'];
 const errors = {
-  yaml_missing:'内置 YAML 组件不可用，请完整解压并运行 setup.bat',
-  python_missing:'请重新运行新版 setup.bat 以升级本地后台', optimizer_failed:'优选失败，请更新后台后重试',
+  python_missing:'优选需要 Python 3 和 PyYAML', optimizer_failed:'优选失败，请检查 Python 和 PyYAML',
   unsupported_feed:'订阅中无兼容线路，保留原名单',
   no_sources:'未能获取可用订阅，已保留原名单', no_candidates:'本轮没有达标线路，已保留原名单',
   download_failed: '配置下载失败', invalid_config: '配置未通过校验', validation_timeout: '配置校验超时',
